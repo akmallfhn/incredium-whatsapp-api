@@ -31,6 +31,12 @@ class MetaAppRepository:
         )
         return (await self._session.execute(stmt)).scalars().first()
 
+    async def find_single_active(self) -> MetaApp | None:
+        """Dipakai saat META_APP_ID kosong dan hanya ada satu app aktif di meta_apps."""
+        stmt = select(MetaApp).where(MetaApp.status == STATUS_ACTIVE).limit(2)
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return rows[0] if len(rows) == 1 else None
+
 
 class MetaConnectionRepository:
     def __init__(self, session: AsyncSession) -> None:

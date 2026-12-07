@@ -43,6 +43,23 @@ class MetaGraphClient:
             raise MetaGraphError("Meta did not return the token app ID")
         return str(app_id)
 
+    async def exchange_code(
+        self, *, app_id: str, app_secret: str, code: str
+    ) -> tuple[str, int | None]:
+        data = await self._request(
+            "GET",
+            "/oauth/access_token",
+            params={"client_id": app_id, "client_secret": app_secret, "code": code},
+        )
+        access_token = data.get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            raise MetaGraphError("Meta did not return an access token")
+        raw_expires = data.get("expires_in")
+        expires_in = (
+            int(raw_expires) if isinstance(raw_expires, (int, float)) and raw_expires > 0 else None
+        )
+        return access_token, expires_in
+
     async def subscribe_app_to_waba(self, *, access_token: str, waba_id: str) -> None:
         data = await self._request("POST", f"/{waba_id}/subscribed_apps", access_token)
         if data.get("success") not in (True, "true"):
@@ -57,14 +74,15 @@ class MetaGraphClient:
         self,
         method: str,
         path: str,
-        access_token: str,
+        access_token: str | None = None,
         params: dict[str, str] | None = None,
     ) -> dict[str, Any]:
+        headers = {"Authorization": f"Bearer {access_token}"} if access_token else None
         try:
             response = await self._client.request(
                 method,
                 f"{self._base_url}{path}",
-                headers={"Authorization": f"Bearer {access_token}"},
+                headers=headers,
                 params=params,
             )
         except httpx.HTTPError as exc:

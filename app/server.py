@@ -28,7 +28,7 @@ from app.modules.llm.repository import LlmRepository
 from app.modules.llm.routes import register_llm_routes
 from app.modules.llm.service import LlmService
 from app.modules.meta.graph_client import MetaGraphClient
-from app.modules.meta.repository import MetaConnectionRepository
+from app.modules.meta.repository import MetaAppRepository, MetaConnectionRepository
 from app.modules.patient.repository import PatientRepository
 from app.modules.patient.routes import register_patient_routes
 from app.modules.patient.service import PatientService
@@ -122,6 +122,7 @@ def build_tenant_service(session: AsyncSession) -> TenantService:
         session,
         auth=build_auth_service(session),
         tenants=TenantRepository(session),
+        apps=MetaAppRepository(session),
         connections=MetaConnectionRepository(session),
         graph=MetaGraphClient(http_client(), settings.graph_api_version),
     )

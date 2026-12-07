@@ -1,6 +1,6 @@
 # Tenant
 
-Endpoint ini membuat dan memperbarui tenant, menampilkan detail koneksi WhatsApp, serta mendaftarkan app Meta milik koneksi ke webhook WABA. Semua endpoint memakai JWT hasil `auth/login`. Pengguna yang login dapat membuat tenant dan langsung mendapat akses melalui `users_access`; endpoint lain dibatasi ke tenant yang dapat diaksesnya. Detail koneksi diperiksa langsung ke Graph API Meta pada saat permintaan.
+Endpoint ini membuat dan memperbarui tenant, menampilkan detail koneksi WhatsApp, menautkan nomor WhatsApp Business lewat Facebook Embedded Signup, serta mendaftarkan app Meta milik koneksi ke webhook WABA. Semua endpoint memakai JWT hasil `auth/login`. Pengguna yang login dapat membuat tenant dan langsung mendapat akses melalui `users_access`; endpoint lain dibatasi ke tenant yang dapat diaksesnya. Detail koneksi diperiksa langsung ke Graph API Meta pada saat permintaan.
 
 ## `POST /api/v1/tenants/create`
 
@@ -279,3 +279,130 @@ Endpoint mengambil WABA, app, dan access token dari koneksi yang tersimpan; klie
 | 409 | `CONFLICT` | `access token belongs to another Meta app` | token berasal dari app lain |
 | 502 | `BAD_GATEWAY` | `Meta subscription failed: ...` | Graph API Meta menolak atau tidak dapat dihubungi |
 | 502 | `BAD_GATEWAY` | `Meta did not list the app after subscription` | Meta mengakui permintaan tetapi verifikasi daftar belum berhasil |
+
+## `POST /api/v1/tenants/connections/signup-config`
+
+Mengembalikan konfigurasi publik Facebook Login for Business yang dibutuhkan browser untuk membuka alur WhatsApp Embedded Signup.
+
+**Method:** `POST`
+
+**Authorization:** `Bearer <jwt>` dari `POST /api/v1/auth/login`; peran `Administrator` atau `Super Admin` dengan akses tenant.
+
+**Request**
+
+```json
+{
+  "tenant_id": "8yuPA4qUjqC3OfizucQoH"
+}
+```
+
+| Field | Type | Required |
+|---|---|---|
+| `tenant_id` | string | yes |
+
+**Response** — `200 OK`
+
+```json
+{
+  "success": true,
+  "code": 200,
+  "status": "OK",
+  "message": "embedded signup configuration retrieved successfully",
+  "data": {
+    "configured": true,
+    "app_id": "1372054147774697",
+    "config_id": "912345678901234",
+    "graph_api_version": "v25.0"
+  }
+}
+```
+
+Backend membaca `META_CONFIG_ID` dari environment serta mengambil `app_id` dan `app_secret` dari `META_APP_ID`/`META_APP_SECRET` (atau cadangannya baris aktif di `meta_apps` bila `META_APP_SECRET` kosong). Jika `META_CONFIG_ID` atau kredensial app belum tersedia, `configured` bernilai `false` dengan `app_id` dan `config_id` bernilai `null`.
+
+**Errors**
+
+| Code | Status | Message | When |
+|---|---|---|---|
+| 400 | `BAD_REQUEST` | `invalid request: <field>` | field wajib hilang atau bukan string |
+| 400 | `BAD_REQUEST` | `tenant_id is required` | ID tenant kosong atau hanya spasi |
+| 401 | `UNAUTHORIZED` | `missing or invalid authorization header` | JWT hilang, tidak sah, kedaluwarsa, atau dicabut |
+| 403 | `FORBIDDEN` | `tenant access denied` | pengguna tidak punya akses ke tenant ini |
+| 403 | `FORBIDDEN` | `connection management denied` | peran pengguna tidak boleh mengelola koneksi |
+| 404 | `NOT_FOUND` | `tenant not found` | tenant tidak ada |
+
+## `POST /api/v1/tenants/connections/connect`
+
+Menukar `code` hasil Facebook Embedded Signup menjadi access token Meta, mendaftarkan webhook WABA, lalu mengembalikan status live koneksi dari Meta tanpa menyimpan ke tabel `meta_connections`.
+
+**Method:** `POST`
+
+**Authorization:** `Bearer <jwt>` dari `POST /api/v1/auth/login`; peran `Administrator` atau `Super Admin` dengan akses tenant.
+
+**Request**
+
+```json
+{
+  "tenant_id": "8yuPA4qUjqC3OfizucQoH",
+  "code": "AQB1234567890",
+  "waba_id": "1752524935415356",
+  "phone_number_id": "981890488339995"
+}
+```
+
+| Field | Type | Required |
+|---|---|---|
+| `tenant_id` | string | yes |
+| `code` | string | yes |
+| `waba_id` | string | yes |
+| `phone_number_id` | string | yes |
+
+**Response** — `200 OK`
+
+```json
+{
+  "success": true,
+  "code": 200,
+  "status": "OK",
+  "message": "whatsapp account linked on Meta successfully",
+  "data": {
+    "waba_id": "1752524935415356",
+    "phone_number_id": "981890488339995",
+    "app_id": "1372054147774697",
+    "display_number": "+62 813-2881-1777",
+    "webhook_subscribed": true,
+    "persisted": false,
+    "meta": {
+      "connected": true,
+      "phone_status": "CONNECTED",
+      "platform_type": "CLOUD_API",
+      "is_on_biz_app": true,
+      "coexistence": true,
+      "webhook_subscribed": true,
+      "display_phone_number": "+62 813-2881-1777",
+      "verified_name": "Vanessa Valensia",
+      "quality_rating": "UNKNOWN",
+      "error": null
+    }
+  }
+}
+```
+
+Endpoint ini baru menyelesaikan penautan di sisi Meta (tukar `code` menjadi access token dan `POST /{waba_id}/subscribed_apps` untuk Coexistence) dan belum menulis ke database (`persisted: false`). Access token tidak pernah dikembalikan ke browser.
+
+**Errors**
+
+| Code | Status | Message | When |
+|---|---|---|---|
+| 400 | `BAD_REQUEST` | `invalid request: <field>` | field wajib hilang atau bukan string |
+| 400 | `BAD_REQUEST` | `tenant_id is required` | ID tenant kosong atau hanya spasi |
+| 400 | `BAD_REQUEST` | `code is required` | `code` kosong atau hanya spasi |
+| 400 | `BAD_REQUEST` | `waba_id is required` | `waba_id` kosong atau hanya spasi |
+| 400 | `BAD_REQUEST` | `phone_number_id is required` | `phone_number_id` kosong atau hanya spasi |
+| 401 | `UNAUTHORIZED` | `missing or invalid authorization header` | JWT hilang, tidak sah, kedaluwarsa, atau dicabut |
+| 403 | `FORBIDDEN` | `tenant access denied` | pengguna tidak punya akses ke tenant ini |
+| 403 | `FORBIDDEN` | `connection management denied` | peran pengguna tidak boleh mengelola koneksi |
+| 404 | `NOT_FOUND` | `tenant not found` | tenant tidak ada |
+| 409 | `CONFLICT` | `Meta Embedded Signup is not configured` | `META_APP_ID`/`META_APP_SECRET` dan baris aktif `meta_apps` belum tersedia |
+| 409 | `CONFLICT` | `access token belongs to another Meta app` | token hasil tukar `code` berasal dari app Meta lain |
+| 502 | `BAD_GATEWAY` | `Meta token exchange failed: ...` | Graph API Meta menolak penukaran `code` atau tidak dapat dihubungi |
+| 502 | `BAD_GATEWAY` | `Meta subscription failed: ...` | Graph API Meta menolak langganan webhook WABA atau tidak dapat dihubungi |

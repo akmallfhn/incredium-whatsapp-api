@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_session
 from app.modules.auth.routes import bearer_token
 from app.modules.tenant.schema import (
+    TenantConnectionConnectRequest,
+    TenantConnectionSignupConfigRequest,
     TenantConnectionSubscribeRequest,
     TenantCreateRequest,
     TenantDetailRequest,
@@ -57,6 +59,30 @@ def register_tenant_routes(rg: APIRouter, build_service: ServiceFactory) -> None
             200,
             "whatsapp app subscribed successfully",
             await svc.subscribe_connection(req, token),
+        )
+
+    @router.post("/connections/signup-config")
+    async def signup_config(
+        req: TenantConnectionSignupConfigRequest,
+        token: str = Depends(bearer_token),
+        svc: TenantService = Depends(service),
+    ) -> Response:
+        return success(
+            200,
+            "embedded signup configuration retrieved successfully",
+            await svc.signup_config(req, token),
+        )
+
+    @router.post("/connections/connect")
+    async def connect_connection(
+        req: TenantConnectionConnectRequest,
+        token: str = Depends(bearer_token),
+        svc: TenantService = Depends(service),
+    ) -> Response:
+        return success(
+            200,
+            "whatsapp account linked on Meta successfully",
+            await svc.connect_connection(req, token),
         )
 
     rg.include_router(router)

@@ -16,6 +16,9 @@ class Settings(BaseSettings):
 
     # Meta WhatsApp Cloud API: app secret & verify token per App ada di tabel meta_apps.
     graph_api_version: str = "v25.0"
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
+    meta_config_id: str = ""
 
     # Bearer token yang wajib dikirim dashboard ke stats dan login.
     client_secret: str = ""

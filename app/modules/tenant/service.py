@@ -8,13 +8,16 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.modules.auth.service import AuthService
 from app.modules.meta.entity import MetaConnection
 from app.modules.meta.graph_client import MetaGraphClient, MetaGraphError
-from app.modules.meta.repository import MetaConnectionRepository
+from app.modules.meta.repository import MetaAppRepository, MetaConnectionRepository
 from app.modules.tenant.entity import STATUS_ACTIVE, Tenant
 from app.modules.tenant.repository import TenantRepository
 from app.modules.tenant.schema import (
+    TenantConnectionConnectRequest,
+    TenantConnectionSignupConfigRequest,
     TenantConnectionSubscribeRequest,
     TenantCreateRequest,
     TenantDetailRequest,
@@ -68,12 +71,14 @@ class TenantService:
         *,
         auth: AuthService,
         tenants: TenantRepository,
+        apps: MetaAppRepository,
         connections: MetaConnectionRepository,
         graph: MetaGraphClient,
     ) -> None:
         self._session = session
         self._auth = auth
         self._tenants = tenants
+        self._apps = apps
         self._connections = connections
         self._graph = graph
 
@@ -197,6 +202,108 @@ class TenantService:
             "already_subscribed": already_subscribed,
         }
 
+    async def signup_config(
+        self, req: TenantConnectionSignupConfigRequest, token: str
+    ) -> dict[str, Any]:
+        await self._authorize_connection_admin(req.tenant_id, token)
+        config_id = settings.meta_config_id.strip()
+        creds = await self._resolve_signup_credentials() if config_id else None
+        if creds is None:
+            return {
+                "configured": False,
+                "app_id": None,
+                "config_id": None,
+                "graph_api_version": settings.graph_api_version,
+            }
+        app_id, _ = creds
+        return {
+            "configured": True,
+            "app_id": app_id,
+            "config_id": config_id,
+            "graph_api_version": settings.graph_api_version,
+        }
+
+    async def connect_connection(
+        self, req: TenantConnectionConnectRequest, token: str
+    ) -> dict[str, Any]:
+        """Tautkan akun WhatsApp ke Meta (coexistence) tanpa menyimpan ke database dulu."""
+        await self._authorize_connection_admin(req.tenant_id, token)
+        code = req.code.strip()
+        waba_id = req.waba_id.strip()
+        phone_number_id = req.phone_number_id.strip()
+        if not code:
+            raise ApiError(400, "code is required")
+        if not waba_id:
+            raise ApiError(400, "waba_id is required")
+        if not phone_number_id:
+            raise ApiError(400, "phone_number_id is required")
+
+        creds = await self._resolve_signup_credentials()
+        if creds is None:
+            raise ApiError(409, "Meta Embedded Signup is not configured")
+        app_id, app_secret = creds
+
+        try:
+            access_token, _ = await self._graph.exchange_code(
+                app_id=app_id, app_secret=app_secret, code=code
+            )
+            token_app_id = await self._graph.token_app_id(access_token=access_token)
+        except MetaGraphError as exc:
+            raise ApiError(502, f"Meta token exchange failed: {exc}") from exc
+
+        if token_app_id != app_id:
+            raise ApiError(409, "access token belongs to another Meta app")
+
+        try:
+            await self._graph.subscribe_app_to_waba(access_token=access_token, waba_id=waba_id)
+        except MetaGraphError as exc:
+            raise ApiError(502, f"Meta subscription failed: {exc}") from exc
+
+        meta = await self._live_meta_status(
+            access_token=access_token,
+            waba_id=waba_id,
+            phone_number_id=phone_number_id,
+            app_id=app_id,
+        )
+        return {
+            "waba_id": waba_id,
+            "phone_number_id": phone_number_id,
+            "app_id": app_id,
+            "display_number": meta["display_phone_number"],
+            "webhook_subscribed": meta["webhook_subscribed"] is True,
+            "persisted": False,
+            "meta": meta,
+        }
+
+    async def _authorize_connection_admin(self, tenant_id: str, token: str) -> str:
+        user = await self._auth.authenticate(token)
+        clean_id = tenant_id.strip()
+        if not clean_id:
+            raise ApiError(400, "tenant_id is required")
+        if not any(tenant["id"] == clean_id for tenant in user["tenants"]):
+            raise ApiError(403, "tenant access denied")
+        if user["role"] not in SUBSCRIPTION_ROLES:
+            raise ApiError(403, "connection management denied")
+        tenant = await self._tenants.find_by_id(clean_id)
+        if tenant is None:
+            raise ApiError(404, "tenant not found")
+        return clean_id
+
+    async def _resolve_signup_credentials(self) -> tuple[str, str] | None:
+        """Prioritaskan META_APP_ID + META_APP_SECRET di env; cadangannya baris aktif meta_apps."""
+        env_app_id = settings.meta_app_id.strip()
+        env_app_secret = settings.meta_app_secret.strip()
+        if env_app_id and env_app_secret:
+            return env_app_id, env_app_secret
+        app = (
+            await self._apps.find_by_app_id(env_app_id)
+            if env_app_id
+            else await self._apps.find_single_active()
+        )
+        if app is None or not app.app_secret:
+            return None
+        return app.app_id, app.app_secret
+
     async def _connection_payload(self, conn: MetaConnection, app_id: str) -> dict[str, Any]:
         meta = await self._meta_status(conn, app_id)
         expires_at = conn.token_expires_at
@@ -214,6 +321,29 @@ class TenantService:
 
     async def _meta_status(self, conn: MetaConnection, app_id: str) -> dict[str, Any]:
         """Gagal ke Meta tidak menggagalkan endpoint; alasannya dikembalikan di field error."""
+        if not conn.access_token:
+            return {
+                "connected": False,
+                "phone_status": None,
+                "platform_type": None,
+                "is_on_biz_app": None,
+                "coexistence": None,
+                "webhook_subscribed": None,
+                "display_phone_number": None,
+                "verified_name": None,
+                "quality_rating": None,
+                "error": "access_token is empty",
+            }
+        return await self._live_meta_status(
+            access_token=conn.access_token,
+            waba_id=conn.wa_business_id,
+            phone_number_id=conn.wa_phone_number_id,
+            app_id=app_id,
+        )
+
+    async def _live_meta_status(
+        self, *, access_token: str, waba_id: str, phone_number_id: str, app_id: str
+    ) -> dict[str, Any]:
         status: dict[str, Any] = {
             "connected": False,
             "phone_status": None,
@@ -226,17 +356,9 @@ class TenantService:
             "quality_rating": None,
             "error": None,
         }
-        if not conn.access_token:
-            status["error"] = "access_token is empty"
-            return status
-
         phone, subscribed = await asyncio.gather(
-            self._graph.phone_number(
-                access_token=conn.access_token, phone_number_id=conn.wa_phone_number_id
-            ),
-            self._graph.subscribed_app_ids(
-                access_token=conn.access_token, waba_id=conn.wa_business_id
-            ),
+            self._graph.phone_number(access_token=access_token, phone_number_id=phone_number_id),
+            self._graph.subscribed_app_ids(access_token=access_token, waba_id=waba_id),
             return_exceptions=True,
         )
         errors = [str(r) for r in (phone, subscribed) if isinstance(r, MetaGraphError)]

@@ -21,3 +21,14 @@ class TenantUpdateRequest(BaseModel):
 class TenantConnectionSubscribeRequest(BaseModel):
     tenant_id: str
     connection_id: str
+
+
+class TenantConnectionSignupConfigRequest(BaseModel):
+    tenant_id: str
+
+
+class TenantConnectionConnectRequest(BaseModel):
+    tenant_id: str
+    code: str
+    waba_id: str
+    phone_number_id: str
