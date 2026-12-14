@@ -60,6 +60,10 @@ CUSTOMER_SERVICE_WINDOW = timedelta(hours=24)
 MAX_TEXT_LENGTH = 4096
 
 HANDLED_FIELDS = ("messages", "smb_message_echoes")
+AILENE_SDR_OPENING_MESSAGE = (
+    "Halo, kami dari Ailene. Terima kasih sudah mengisi formulir konsultasi. "
+    "Kapan waktu yang nyaman untuk ngobrol singkat tentang kebutuhan tim Anda?"
+)
 # Field yang tidak membawa pesan tapi mengabarkan akun/koneksi berubah; dicatat lebih keras.
 CRITICAL_FIELDS = ("account_update", "security", "phone_number_quality_update")
 
@@ -257,6 +261,7 @@ class WhatsAppWebhookService:
                 continue
 
             is_text = msg_type == "text"
+            body = ((echo.get("text") or {}).get("body") or "") if is_text else ""
             wam_id = echo.get("id", "")
             sent_at = unix_to_datetime(echo.get("timestamp"))
             attachment = await self._resolve_attachment(ctx, msg_type, echo)
@@ -275,17 +280,26 @@ class WhatsAppWebhookService:
                     direction=DIRECTION_OUTBOUND,
                     sender_type=SENDER_TYPE_ADMIN,
                     msg_type=msg_type,
-                    message=echo.get("text", {}).get("body", "") if is_text else "",
+                    message=body,
                     attachment=attachment,
                     created_at=sent_at,
                     sent_at=sent_at,
                 )
                 existing = await self._chats.find_by_wam_id(wam_id, conv_id=conv.id)
-                staff_echo = existing is not None and existing.sender_type != SENDER_TYPE_AGENT
-                if staff_echo:
+                # Draf SDR meneruskan balasan ke mode percakapan yang sudah dipilih.
+                sdr_opening = (
+                    ctx.tenant_slug == "ailene"
+                    and " ".join(body.split()) == AILENE_SDR_OPENING_MESSAGE
+                )
+                takeover = (
+                    existing is not None
+                    and existing.sender_type != SENDER_TYPE_AGENT
+                    and not sdr_opening
+                )
+                if takeover:
                     await self._conversations.set_human_mode(conv.id)
                 await self._session.commit()
-                if staff_echo:
+                if takeover:
                     await self._cache.delete_mode(conv.id)
             except Exception:
                 await self._session.rollback()

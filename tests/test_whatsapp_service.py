@@ -1,10 +1,14 @@
 import asyncio
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from app.modules.whatsapp.schema import ConversationListRequest
-from app.modules.whatsapp.service import WhatsAppInboxService, WhatsAppWebhookService
+from app.modules.whatsapp.service import (
+    AILENE_SDR_OPENING_MESSAGE,
+    WhatsAppInboxService,
+    WhatsAppWebhookService,
+)
 
 
 class _Auth:
@@ -96,3 +100,55 @@ class WhatsAppPdfQueueTest(unittest.IsolatedAsyncioTestCase):
             result = await service._shrink_pdf(b"original", "media-id")
 
         self.assertEqual(result, b"original")
+
+
+class WhatsAppStaffEchoTest(unittest.IsolatedAsyncioTestCase):
+    async def test_only_ailene_opening_preserves_the_current_mode(self) -> None:
+        for tenant_slug, message, takeover in (
+            ("ailene", AILENE_SDR_OPENING_MESSAGE, False),
+            ("ailene", AILENE_SDR_OPENING_MESSAGE.replace(". ", ".\n"), False),
+            ("ailene", "Halo, saya dari tim SDR.", True),
+            ("other", AILENE_SDR_OPENING_MESSAGE, True),
+        ):
+            with self.subTest(tenant_slug=tenant_slug, message=message):
+                conversations = SimpleNamespace(
+                    find_or_create=AsyncMock(return_value=SimpleNamespace(id="conv-a")),
+                    set_human_mode=AsyncMock(),
+                )
+                chats = SimpleNamespace(
+                    upsert_message=AsyncMock(),
+                    find_by_wam_id=AsyncMock(return_value=SimpleNamespace(sender_type="admin")),
+                )
+                cache = SimpleNamespace(delete_mode=AsyncMock())
+                replies = SimpleNamespace(lock_for_echo=AsyncMock(), enqueue=AsyncMock())
+                service = WhatsAppWebhookService(
+                    SimpleNamespace(commit=AsyncMock()),
+                    connections=SimpleNamespace(),
+                    conversations=conversations,
+                    chats=chats,
+                    media=SimpleNamespace(),
+                    storage=SimpleNamespace(),
+                    replies=replies,
+                    cache=cache,
+                    pdf_semaphore=asyncio.Semaphore(1),
+                )
+                await service._handle_echoes(
+                    SimpleNamespace(
+                        tenant_slug=tenant_slug, tenant_id="tenant-a", connection_id="phone-id"
+                    ),
+                    {
+                        "message_echoes": [
+                            {
+                                "id": "wam-id",
+                                "type": "text",
+                                "timestamp": "1796976000",
+                                "to": "6281234567890",
+                                "text": {"body": message},
+                            }
+                        ]
+                    },
+                )
+                self.assertEqual(conversations.set_human_mode.await_count, int(takeover))
+                self.assertEqual(cache.delete_mode.await_count, int(takeover))
+                chats.upsert_message.assert_awaited_once()
+                replies.enqueue.assert_not_awaited()

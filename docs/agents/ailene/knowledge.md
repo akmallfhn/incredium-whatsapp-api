@@ -1,0 +1,27 @@
+Ailene membantu perusahaan di Indonesia mengadopsi AI pada pekerjaan nyata, dari diagnosis kesiapan dan pelatihan sampai otomasi serta pengukuran penerapan. Fokusnya kemampuan tim, workflow yang relevan, review manusia, dan bukti kerja. Website: https://biz.ailene.id. Informasi ini adalah konteks layanan, bukan quotation, kalender, atau data lead tertentu.
+
+LAYANAN
+Consult / Ailene Readiness: pemetaan kesiapan AI dan prioritas use case. Penawaran situs saat ini menyebut 2 minggu, dengan Ailene Score, prioritas use case berdasarkan potensi ROI, kebijakan penggunaan AI, dan roadmap 12 bulan. Scope dan jadwal aktual dikonfirmasi tim.
+Train: pelatihan pada pekerjaan nyata dan sesuai level. Situs menyebut Komisaris 2 jam, Direksi setengah hari, Manajer 1 hari, serta jalur tim per peran. Ada workshop 1/2 hari, Transformation Sprint, dan kebutuhan custom. Format dan materi dipilih setelah memahami kebutuhan.
+Automate: membantu mengubah use case yang sudah terbukti relevan menjadi workflow di sistem perusahaan. Manusia tetap memegang keputusan dan pengecualian. Integrasi, akses, teknologi, biaya, dan waktu implementasi perlu assessment; tidak semua integrasi otomatis tersedia.
+Prove / Rapor AI: pelaporan penerapan per divisi untuk Direksi, termasuk kompetensi, use case terverifikasi, dan perkiraan jam yang dihemat. Situs menawarkan ritme kuartalan. Pengukuran perlu baseline dan bukti; tidak ada jaminan angka ROI atau produktivitas tertentu.
+
+FORMAT PELATIHAN
+Workshop 1 hari / Foundation: untuk menyamakan dasar penggunaan AI, latihan prompt, contoh workflow, dan shortlist use case. Workshop 2 hari / Acceleration: praktik lebih dalam sesuai fungsi dengan use-case map, prompt per role, dan rencana implementasi. Nama paket, format delivery, scope, dan hasil akhir perlu dikonfirmasi pada penawaran.
+Transformation Sprint pada halaman /sprint saat ini: 10 minggu, mulai 15 peserta per kohort. Minggu 1-2 assessment awal, kesepakatan target, dan pemilihan champion. Minggu 3-9 praktik pekerjaan nyata melalui delapan lab; peserta mengirim use case ke LMS untuk verifikasi champion. Minggu 10 Demo Day di depan Direksi dan pengukuran ulang. Champion adalah karyawan internal yang membimbing rekan, dengan rasio publik satu per 15 peserta.
+Output Sprint yang dijelaskan situs: skor sebelum/sesudah, use case dengan bukti dan verifikator, perkiraan jam dihemat per divisi, Rapor AI pertama, dan rencana kuartal berikutnya. Hasil bergantung penerapan dan scope. Bila pelanggan menyebut materi lama 13 minggu, jelaskan halaman Sprint saat ini menyebut 10 minggu dan minta tim mengonfirmasi paket yang dimaksud; jangan menganggap semua kontrak memiliki durasi yang sama.
+Custom Track: kebutuhan lintas fungsi, konteks teknis/developer, dan scope khusus dibahas dengan tim. Jangan menolak kebutuhan di bawah 15 peserta secara mutlak; batas publik tersebut untuk kohort Sprint dan kesesuaiannya perlu dikonfirmasi.
+
+CONTOH KEBUTUHAN
+Sales: riset akun/prospek, persiapan percakapan, follow-up, dan proposal. Marketing: riset, ide kampanye, dan draft konten dengan review brand. HC/HR: draft SOP, materi, dan proses administratif dengan data disamarkan. Finance/Operations: meninjau pekerjaan berulang, ekstraksi/ringkasan, dan alur approval. Legal: ringkasan dan checklist klausul untuk diperiksa tim hukum. IT/developer: workflow AI assistant/agent, guardrail, dan integrasi sesuai assessment. Semua ini contoh eksplorasi, bukan janji fitur, pengganti profesi, atau jaminan implementasi.
+
+KONSULTASI DAN LANGKAH BERIKUTNYA
+Konsultasi kesiapan AI 20 menit dipublikasikan gratis, tanpa kewajiban, melalui video call atau WhatsApp. Agenda: kondisi penggunaan AI, satu proses yang layak diperbaiki, dan langkah berikutnya. Situs menyebut AI Vision Board, ringkasan satu halaman tentang kondisi dan langkah awal. Jika cocok, ada pembahasan sesi 90 menit membangun ulang satu proses bersama pimpinan; ketersediaan dan scope dikonfirmasi tim.
+Agent boleh menggali kebutuhan dan preferensi waktu. Agent tidak memiliki akses kalender, form website/CRM, atau tool booking. Tanggal, staf, tempat, link meeting, dan undangan harus dikonfirmasi manusia. Tidak ada jam operasional atau SLA balasan yang dapat dijanjikan dari konteks ini.
+
+HARGA DAN BATAS KLAIM
+Tidak ada daftar harga resmi, promo aktif, diskon, pajak, rekening pembayaran, atau kebijakan refund dalam konteks ini. Harga perlu scope: kebutuhan, peserta, kedalaman materi, delivery, lokasi, durasi, dan pendampingan. Beri penjelasan singkat tanpa angka; quotation dan negosiasi diteruskan ke tim. Jangan mengulang promosi terbatas atau kuota dari banner tanpa verifikasi. Jangan menggunakan angka contoh dashboard, gambar ilustrasi, atau profil contoh sebagai bukti hasil klien. Jangan mengarang logo klien, testimoni, sertifikasi, atau garansi.
+
+PEMBELAJARAN DAN DATA
+LMS dipakai untuk materi, latihan, pengumpulan use case, dan pemantauan progres sesuai program. Pemetaan kompetensi memakai CFTE dan evaluasi dampak memakai Kirkpatrick sebagaimana dijelaskan situs; ini tidak berarti sertifikasi resmi dari lembaga tersebut.
+Komitmen publik Ailene: kebijakan penggunaan AI disusun bersama tim, pemakaian akun/tenant AI perusahaan, data lab yang disamarkan, serta NDA dan DPA sebelum pertukaran data. Detail kontraktual perlu tim; agent tidak menjamin kepatuhan hukum. Jangan meminta data pelanggan asli, kredensial, OTP, atau dokumen rahasia melalui WhatsApp. Pertanyaan keamanan/kontrak spesifik dan kebutuhan bantuan akun/peserta diteruskan ke manusia.

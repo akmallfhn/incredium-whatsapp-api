@@ -6,6 +6,10 @@ Agent automation Incredium berjalan di pekerja terpisah dari respons webhook Met
 |---|---|---|
 | Balasan WhatsApp | Chat inbound baru, setelah debounce dua detik | `agent_reply_jobs`, `wa_leads.mode`, `wa_chats` outbound |
 
+SDR Ailene mengirim pesan pembuka dari WhatsApp Business. Echo untuk draf pembuka Ailene yang sama dengan `AILENE_SDR_OPENING_MESSAGE` mempertahankan mode percakapan sehingga lead baru pada mode AI bisa dibalas setelah pesan inbound. Untuk echo staff lainnya, perilaku alih kendali ke mode human tetap berlaku.
+
+Prompt, personality, kondisi transfer, sumber konteks, dan batas operasi Ailene tersedia di [konfigurasi Ailene](ailene/README.md). Pemasangan konfigurasi tidak otomatis mengaktifkan agent.
+
 ## Aturan bersama
 
 - Provider berasal dari `llm_provider`, ID model dari `llm_models`, dan API key tetap dari environment. Katalog dikelola modul `app/modules/llm/`; `app/modules/agents/llm.py` adalah factory bersama.
