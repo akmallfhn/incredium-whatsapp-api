@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     deepseek_api_key: str = ""
 
+    # API Go Ailene untuk perubahan stage pipeline yang terhubung ke conversation.
+    ailene_api_base_url: str = ""
+    ailene_api_client_secret: str = ""
+
     # Cache konfigurasi agent; tanpa kredensial, pembacaan langsung ke Postgres.
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""

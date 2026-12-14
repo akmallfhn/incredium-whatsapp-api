@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from app.db.session import session_scope
 from app.modules.agents.repository import AgentRepository
 from app.modules.agents.whatsapp_reply.graph import build_reply_graph
+from app.modules.agents.whatsapp_reply.pipeline_client import AilenePipelineClient
 from app.modules.agents.whatsapp_reply.repository import AgentReplyRepository, ClaimedReply
 from app.modules.meta.repository import MetaConnectionRepository
 from app.modules.whatsapp.entity import DIRECTION_OUTBOUND, SENDER_TYPE_AGENT
@@ -24,9 +25,16 @@ CUSTOMER_WINDOW = timedelta(hours=24)
 
 
 class AgentReplyWorker:
-    def __init__(self, *, messages: MetaMessageClient, cache: AgentCache) -> None:
+    def __init__(
+        self,
+        *,
+        messages: MetaMessageClient,
+        cache: AgentCache,
+        pipelines: AilenePipelineClient,
+    ) -> None:
         self._messages = messages
         self._cache = cache
+        self._pipelines = pipelines
         self._graph = build_reply_graph()
 
     async def run_forever(self) -> None:
@@ -60,6 +68,9 @@ class AgentReplyWorker:
             conv, config, transcript, knowledge, connection = context
             if not connection.access_token:
                 raise RuntimeError("active WhatsApp connection has no access token")
+            pipeline = None
+            if connection.tenant_slug == "ailene" and self._pipelines.enabled:
+                pipeline = await self._pipelines.context(job.conv_id)
             state = await self._graph.ainvoke(
                 {
                     "provider": config["provider"],
@@ -70,11 +81,31 @@ class AgentReplyWorker:
                     "transfer_conditions": config["transfer_conditions"],
                     "transcript": transcript,
                     "knowledge": knowledge,
+                    "pipeline": pipeline,
                 }
             )
             if state.get("error"):
                 raise RuntimeError(state["error"])
             decision = state.get("decision")
+            if decision is not None and pipeline is not None and decision.pipeline_stage:
+                async with session_scope() as session:
+                    repo = AgentReplyRepository(session)
+                    if not await repo.guard_processing_locked(
+                        job, agent_id=config["agent_id"], version=config["version"]
+                    ):
+                        await repo.requeue(job)
+                        await session.commit()
+                        await self._cache.delete_agent(conv.tenant_id)
+                        await self._cache.delete_mode(job.conv_id)
+                        return
+                    await self._pipelines.update_stage(
+                        conv_id=job.conv_id,
+                        chat_id=job.latest_inbound_chat_id,
+                        context=pipeline,
+                        stage=decision.pipeline_stage,
+                        reason=decision.pipeline_reason,
+                    )
+                    await session.commit()
             if decision is None or decision.action == "skip":
                 await self._finish(job)
                 return

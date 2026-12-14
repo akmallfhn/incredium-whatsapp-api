@@ -4,7 +4,7 @@ Agent automation Incredium berjalan di pekerja terpisah dari respons webhook Met
 
 | Agent | Pemicu | Yang diubah |
 |---|---|---|
-| Balasan WhatsApp | Chat inbound baru, setelah debounce dua detik | `agent_reply_jobs`, `wa_leads.mode`, `wa_chats` outbound |
+| Balasan WhatsApp | Chat inbound baru, setelah debounce dua detik | `agent_reply_jobs`, `wa_leads.mode`, `wa_chats` outbound; stage pipeline Ailene melalui API Go bila conversation sudah terhubung |
 
 SDR Ailene mengirim pesan pembuka dari WhatsApp Business. Echo untuk draf pembuka Ailene yang sama dengan `AILENE_SDR_OPENING_MESSAGE` mempertahankan mode percakapan sehingga lead baru pada mode AI bisa dibalas setelah pesan inbound. Untuk echo staff lainnya, perilaku alih kendali ke mode human tetap berlaku.
 
@@ -18,3 +18,13 @@ Prompt, personality, kondisi transfer, sumber konteks, dan batas operasi Ailene 
 - Token keluaran dibatasi di kode dan perlu dievaluasi terhadap jawaban WhatsApp terpanjang yang realistis.
 - Pemeriksaan akhir dan guard tulis berada di SQL agar konfigurasi, mode, atau generasi job yang berubah tidak menghasilkan balasan usang.
 - Semua repository, service, dan pekerja dirakit di [app/server.py](../../app/server.py).
+
+## Pipeline Ailene
+
+Isi `AILENE_API_BASE_URL` dengan origin backend Go `ailene-os-apis`, tanpa `/api/v2`, dan `AILENE_API_CLIENT_SECRET` dengan `CLIENT_SECRET` backend tersebut. Deploy perubahan Go sebelum Python. Keduanya opsional; tanpa pasangan konfigurasi ini, worker tetap membalas tanpa integrasi pipeline. Hanya tenant dengan slug tepat `ailene` yang memanggil integrasi ini. Konfigurasi ini tidak mengaktifkan agent tenant.
+
+Sebelum memanggil LLM, worker membaca `POST /api/v2/whatsapp/automation/pipeline` dengan `conv_id` dari job. Conversation tanpa link menghasilkan konteks kosong dan tidak membuat pipeline atau link baru. Katalog dari Go menentukan `allowed_stages`; field keputusan opsional `pipeline_stage` dan `pipeline_reason` memilih kemajuan berdasarkan bukti pelanggan, termasuk saat action `transfer` atau `skip`.
+
+Worker memeriksa tenant aktif, agent/versi, mode AI, status internal, dan generasi job di bawah kunci database sebelum memanggil `POST /api/v2/whatsapp/automation/update-stage`. ID conversation, pipeline, chat pemicu, dan versi konteks berasal dari server, bukan keluaran LLM. API Go memeriksa ulang link, versi pipeline, dan katalog dalam transaksi. Hanya kemajuan stage SDR nonterminal yang diizinkan; `meeting_booked`, BDR, hasil terminal, dan perpindahan mundur tetap ditangani staf. Tidak ada sinkronisasi ke `wa_leads.stage_id` karena katalog pipeline OS berbeda dari stage inbox Incredium.
+
+Riwayat pipeline mencatat alasan dengan penanda `WhatsApp AI`, ID conversation, dan ID chat pemicu. Kolom `changed_by` memakai pengguna pembuat link; penanda riwayat menjelaskan bahwa perubahan dijalankan automation. Satu chat pemicu hanya boleh menghasilkan satu perubahan pada pipeline yang sama; pengulangannya diterima tanpa menulis ulang riwayat. Untuk chat baru, versi konteks lama menghasilkan `409`, lalu worker melanjutkan aksi percakapan tanpa menimpa keputusan staf. Kegagalan jaringan/API lainnya memakai retry job yang sudah ada sebelum pesan WhatsApp dikirim; setelah lima percobaan gagal, job berstatus `failed`. Tidak ada migrasi database untuk integrasi ini.

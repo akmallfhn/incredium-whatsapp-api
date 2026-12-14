@@ -165,6 +165,18 @@ class AgentReplyRepository:
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None
 
     async def guard_send_locked(self, job: ClaimedReply, *, agent_id: str, version: int) -> bool:
+        return await self._guard_locked(job, agent_id=agent_id, version=version, status="sending")
+
+    async def guard_processing_locked(
+        self, job: ClaimedReply, *, agent_id: str, version: int
+    ) -> bool:
+        return await self._guard_locked(
+            job, agent_id=agent_id, version=version, status="processing"
+        )
+
+    async def _guard_locked(
+        self, job: ClaimedReply, *, agent_id: str, version: int, status: str
+    ) -> bool:
         tenant_id = (
             await self._session.execute(
                 select(WaConversation.tenant_id).where(WaConversation.id == job.conv_id)
@@ -210,8 +222,10 @@ class AgentReplyRepository:
             and lead.mode == MODE_AI
             and not lead.is_internal
             and reply is not None
-            and reply.status == "sending"
+            and reply.status == status
             and reply.generation == job.generation
+            and reply.claimed_generation == job.generation
+            and reply.due_at <= datetime.now(timezone.utc)
         )
 
     async def finish(self, job: ClaimedReply, *, unknown: bool = False) -> None:

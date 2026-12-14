@@ -15,6 +15,7 @@ from app.db.session import dispose_engine, init_engine
 from app.modules.agents.repository import AgentRepository
 from app.modules.agents.routes import register_agent_routes
 from app.modules.agents.service import AgentService
+from app.modules.agents.whatsapp_reply.pipeline_client import AilenePipelineClient
 from app.modules.agents.whatsapp_reply.repository import AgentReplyRepository
 from app.modules.agents.whatsapp_reply.service import AgentReplyWorker
 from app.modules.auth.repository import AuthRepository
@@ -158,6 +159,11 @@ async def lifespan(app: FastAPI):
     agent_worker = AgentReplyWorker(
         messages=MetaMessageClient(http_client(), settings.graph_api_version),
         cache=AgentCache(http_client()),
+        pipelines=AilenePipelineClient(
+            http_client(),
+            base_url=settings.ailene_api_base_url,
+            client_secret=settings.ailene_api_client_secret,
+        ),
     )
     agent_sweeper = asyncio.create_task(agent_worker.run_forever())
 
