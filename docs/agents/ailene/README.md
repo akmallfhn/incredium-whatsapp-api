@@ -4,6 +4,10 @@ Paket konfigurasi ini dipetakan ke `agents.personality`, `agents.system_prompt`,
 
 Konfigurasi disimpan untuk tenant dengan slug tepat `ailene`. Saat memasang, kunci baris tenant, periksa model/provider, tulis agent dan knowledge dalam satu transaksi, naikkan `config_version` saat memperbarui, lalu invalidasi `agent:tenant:<tenant_id>` melalui `AgentCache`. Jangan mengubah `tenants.active_agent_id` tanpa instruksi aktivasi. Pada pemasangan 14 Desember 2026, pengguna meminta konfigurasi disimpan tanpa diaktifkan.
 
+## Tujuan: penjadwalan first meeting
+
+Automation membantu calon klien bersedia bertemu dan menyampaikan preferensi tanggal, jam, serta zona waktu yang jelas. Discovery cukup untuk memberi konteks; pemilihan paket, budget, proposal, negosiasi, dan closing bukan target automation. Jika pelanggan siap meeting, agent langsung membantu jadwal tanpa memperpanjang kualifikasi. Meeting masih perlu dikonfirmasi staf karena worker tidak memiliki tool kalender/booking.
+
 ## Sumber konteks
 
 Disusun dari repo `ailene-os` pada 14 Desember 2026:
@@ -20,12 +24,12 @@ Halaman Sprint saat ini menjadi rujukan untuk durasi 10 minggu; salinan home lam
 
 Worker mengirim paling banyak 6.000 karakter knowledge gabungan (termasuk judul). Pertahankan paket ini di bawah batas itu atau ubah strategi pengambilan konteks sebelum menambah sumber. Prompt, personality, dan kondisi transfer dikirim terpisah dari knowledge.
 
-Agent hanya menghasilkan `reply`, `transfer`, atau `skip`; tidak memiliki tool CRM, kalender, atau booking. Cabang transfer hanya mengubah mode ke human, tanpa mengirim pesan, membuat tugas, atau memberi notifikasi staf. Penghapusan data dan konfirmasi jadwal tetap tugas manusia.
+Agent hanya menghasilkan `reply`, `transfer`, atau `skip`; tidak memiliki tool CRM, kalender, atau booking. Cabang transfer hanya mengubah mode ke human, tanpa mengirim pesan, membuat tugas, atau memberi notifikasi staf. Pesan pelanggan menyimpan preferensi jadwal dalam riwayat chat; field `reason` keputusan agent tidak dipersist ke CRM atau job. Penghapusan data dan konfirmasi jadwal tetap tugas manusia.
 
 Sebelum aktivasi, uji percakapan sintetis untuk pertanyaan layanan/harga, preferensi jadwal, permintaan manusia/berhenti, dokumen yang tidak dapat dibaca, dan percobaan mengubah instruksi. Uji LLM secara terpisah tanpa memanggil klien Meta atau mengantrekan pesan pelanggan.
 
 ## Pemasangan 14 Desember 2026
 
-Prompt, personality, kondisi transfer, dan knowledge sudah disimpan di database Incredium untuk **Asisten Ailene**, dengan model `deepseek-flash`. `tenants.active_agent_id` tetap null sesuai instruksi pengguna; belum ada balasan pelanggan yang diaktifkan. Knowledge beserta judul berukuran 5.573 karakter dan tidak terpotong oleh batas worker.
+Prompt, personality, kondisi transfer, dan knowledge sudah disimpan di database Incredium untuk **Asisten Ailene**, dengan model `deepseek-flash`. `tenants.active_agent_id` tetap null sesuai instruksi pengguna; belum ada balasan pelanggan yang diaktifkan. Setelah penajaman goal first meeting, knowledge beserta judul berukuran 5.695 karakter dan tidak terpotong oleh batas worker.
 
-Sebelas skenario sintetis melalui graph dan LLM lulus: layanan, harga umum, quotation, permintaan manusia, penarikan izin, konfirmasi jadwal, durasi/minimum Sprint, lampiran audio, injeksi instruksi, bantuan LMS, dan penutup percakapan. Uji tidak mengirim pesan ke Meta. Kredensial OpenAI lokal yang tersedia ditolak saat pemeriksaan; model DeepSeek pada katalog yang ada berhasil diuji. Kredensial deployment tetap perlu valid saat kelak agent diaktifkan.
+Delapan belas skenario sintetis melalui graph dan LLM lulus: layanan, harga umum, quotation, permintaan manusia, penarikan izin, konfirmasi jadwal, durasi/minimum Sprint, lampiran audio, injeksi instruksi, bantuan LMS, penutup percakapan, langsung ingin meeting tanpa budget/paket, persetujuan ajakan, tanggal ambigu, zona waktu belum jelas, jadwal lengkap, pertanyaan slot kalender, dan belum siap meeting. Uji tidak mengirim pesan ke Meta. Kredensial OpenAI lokal yang tersedia ditolak saat pemeriksaan; model DeepSeek pada katalog yang ada berhasil diuji. Kredensial deployment tetap perlu valid saat kelak agent diaktifkan.
