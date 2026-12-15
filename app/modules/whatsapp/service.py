@@ -251,11 +251,7 @@ class WhatsAppWebhookService:
             created_at=unix_to_datetime(sent_at_unix),
         )
         if inserted:
-            if await self._replies.allows_ai(conv.id):
-                await self._replies.enqueue(conv_id=conv.id, chat_id=chat_id)
-            else:
-                await self._conversations.set_human_mode(conv.id)
-                await self._cache.delete_mode(conv.id)
+            await self._replies.enqueue(conv_id=conv.id, chat_id=chat_id)
 
     # --- Echo pesan yang dikirim staff dari WhatsApp Business App (coexistence) ---
     async def _handle_echoes(self, ctx: ConnectionContext, value: dict[str, Any]) -> None:

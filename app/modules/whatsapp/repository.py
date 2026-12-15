@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.config import settings
 from app.modules.tenant.entity import STATUS_ACTIVE, Tenant
 from app.modules.whatsapp.entity import (
     CHAT_STATUS_DELIVERED,
@@ -31,7 +32,6 @@ from app.modules.whatsapp.entity import (
     WaLeadStage,
     WaWebhookEvent,
 )
-from app.shared.agent_policy import ai_tenant_allowed
 
 LIKE_ESCAPE = "\\"
 
@@ -223,7 +223,7 @@ class WaConversationRepository:
             .where(
                 Tenant.id == tenant_id,
                 Tenant.active_agent_id.is_not(None),
-                ai_tenant_allowed(),
+                or_(Tenant.slug.is_distinct_from("ailene"), not settings.ailene_ai_test_mode),
             )
             .exists()
         )

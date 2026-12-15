@@ -21,9 +21,9 @@ Prompt, personality, kondisi transfer, sumber konteks, dan batas operasi Ailene 
 
 ## Mode uji Ailene
 
-`AILENE_AI_TEST_MODE` aktif secara default dan hanya berlaku untuk tenant dengan slug tepat `ailene`. Saat `true`, conversation baru dibuat dalam mode `human`, dan setiap chat inbound baru pada conversation lama juga mengubah mode menjadi `human`. Pesan tetap disimpan, cache mode dibersihkan, dan pekerjaan balasan baru tidak dibuat. Worker memblokir LLM, pengiriman balasan, dan perubahan pipeline untuk Ailene selama mode uji aktif, termasuk pekerjaan yang sudah terantre.
+`AILENE_AI_TEST_MODE` aktif secara default dan hanya berlaku untuk tenant dengan slug tepat `ailene`. Saat `true`, conversation baru dibuat dalam mode `human`. Pengguna dapat mengubah mode secara manual ke `ai` untuk menguji balasan otomatis. Chat inbound berikutnya mempertahankan mode yang sudah tersimpan; test mode tidak memblokir worker, pengiriman balasan, atau perubahan pipeline pada conversation mode `ai`. Agent aktif, status tenant, kontak internal, jendela layanan WhatsApp, dan guard job tetap diperiksa seperti biasa.
 
-Saat `AILENE_AI_TEST_MODE=false`, aturan AI normal berlaku: conversation baru memakai mode `ai` jika tenant memiliki agent aktif. Mode conversation lama tidak otomatis berubah; ubah ke `ai` bila ingin mengaktifkan balasan. Tidak ada konfigurasi nomor uji atau perubahan perilaku tenant lain.
+Saat `AILENE_AI_TEST_MODE=false`, conversation baru memakai aturan normal: mode `ai` jika tenant memiliki agent aktif. Perubahan konfigurasi tidak mengubah mode conversation lama. Tidak ada konfigurasi nomor uji atau perubahan perilaku tenant lain.
 
 Terapkan konfigurasi ke seluruh instance webhook dan worker lalu restart. Menyimpan konfigurasi lokal tidak memperbarui environment Railway.
 

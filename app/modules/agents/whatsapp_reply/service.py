@@ -195,11 +195,7 @@ class AgentReplyWorker:
         async with session_scope() as session:
             repo = AgentReplyRepository(session)
             conv = await repo.conversation(job.conv_id)
-            if (
-                conv is None
-                or not await repo.allows_ai(job.conv_id)
-                or await repo.is_internal(job.conv_id)
-            ):
+            if conv is None or await repo.is_internal(job.conv_id):
                 return None
             config = await self._cache.get_agent(conv.tenant_id)
             if config is None:

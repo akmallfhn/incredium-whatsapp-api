@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from app.core.config import settings
 from app.modules.whatsapp.schema import ConversationListRequest
 from app.modules.whatsapp.service import (
     AILENE_SDR_OPENING_MESSAGE,
@@ -155,17 +156,18 @@ class WhatsAppStaffEchoTest(unittest.IsolatedAsyncioTestCase):
 
 
 class WhatsAppInboundTestModeTest(unittest.IsolatedAsyncioTestCase):
-    async def test_inbound_becomes_human_when_test_mode_blocks_ai(self) -> None:
-        for allowed, inserted in ((False, True), (True, True), (False, False)):
-            with self.subTest(allowed=allowed, inserted=inserted):
+    async def test_inbound_preserves_selected_mode_and_only_enqueues_new_messages(self) -> None:
+        for test_mode, inserted in ((True, True), (False, True), (True, False)):
+            with (
+                self.subTest(test_mode=test_mode, inserted=inserted),
+                patch.object(settings, "ailene_ai_test_mode", test_mode),
+            ):
                 conversations = SimpleNamespace(
                     find_or_create=AsyncMock(return_value=SimpleNamespace(id="conv-a")),
                     set_human_mode=AsyncMock(),
                 )
                 chats = SimpleNamespace(upsert_message=AsyncMock(return_value=("chat-a", inserted)))
-                replies = SimpleNamespace(
-                    allows_ai=AsyncMock(return_value=allowed), enqueue=AsyncMock()
-                )
+                replies = SimpleNamespace(enqueue=AsyncMock())
                 cache = SimpleNamespace(delete_mode=AsyncMock())
                 service = WhatsAppWebhookService(
                     SimpleNamespace(),
@@ -191,8 +193,6 @@ class WhatsAppInboundTestModeTest(unittest.IsolatedAsyncioTestCase):
                     context_wam_id=None,
                 )
                 chats.upsert_message.assert_awaited_once()
-                self.assertEqual(replies.enqueue.await_count, int(inserted and allowed))
-                self.assertEqual(
-                    conversations.set_human_mode.await_count, int(inserted and not allowed)
-                )
-                self.assertEqual(cache.delete_mode.await_count, int(inserted and not allowed))
+                self.assertEqual(replies.enqueue.await_count, int(inserted))
+                conversations.set_human_mode.assert_not_awaited()
+                cache.delete_mode.assert_not_awaited()

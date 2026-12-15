@@ -25,31 +25,62 @@ class TestModeConfigTest(unittest.TestCase):
 
 
 class TestModeWorkerTest(unittest.IsolatedAsyncioTestCase):
-    async def test_blocked_contact_does_not_load_cached_agent_or_call_llm(self) -> None:
-        cache = SimpleNamespace(get_agent=AsyncMock())
-        worker = AgentReplyWorker(
-            messages=SimpleNamespace(), cache=cache, pipelines=SimpleNamespace()
-        )
-        worker._graph = SimpleNamespace(ainvoke=AsyncMock())
-        repo = SimpleNamespace(
-            conversation=AsyncMock(return_value=SimpleNamespace(tenant_id="pilot-ailene")),
-            allows_ai=AsyncMock(return_value=False),
-            is_internal=AsyncMock(),
-        )
+    async def test_test_mode_honors_manually_selected_conversation_mode(self) -> None:
+        for mode in ("ai", "human"):
+            with self.subTest(mode=mode):
+                config = {"agent_id": "agent-a"}
+                cache = SimpleNamespace(
+                    get_agent=AsyncMock(return_value=config),
+                    get_ai_mode=AsyncMock(return_value=False),
+                    set_ai_mode=AsyncMock(),
+                )
+                worker = AgentReplyWorker(
+                    messages=SimpleNamespace(), cache=cache, pipelines=SimpleNamespace()
+                )
+                conv = SimpleNamespace(tenant_id="tenant-a", meta_connection_id="connection-a")
+                repo = SimpleNamespace(
+                    conversation=AsyncMock(return_value=conv),
+                    is_internal=AsyncMock(return_value=False),
+                    mode=AsyncMock(return_value=mode),
+                )
+                connection = SimpleNamespace(tenant_id="tenant-a")
 
-        @asynccontextmanager
-        async def session_scope():
-            yield SimpleNamespace()
+                @asynccontextmanager
+                async def session_scope():
+                    yield SimpleNamespace()
 
-        with (
-            patch("app.modules.agents.whatsapp_reply.service.session_scope", session_scope),
-            patch(
-                "app.modules.agents.whatsapp_reply.service.AgentReplyRepository", return_value=repo
-            ),
-        ):
-            self.assertIsNone(await worker._load(ClaimedReply("blocked-conv", 1, "inbound-a")))
-        cache.get_agent.assert_not_awaited()
-        worker._graph.ainvoke.assert_not_awaited()
+                with (
+                    patch.object(settings, "ailene_ai_test_mode", True),
+                    patch("app.modules.agents.whatsapp_reply.service.session_scope", session_scope),
+                    patch(
+                        "app.modules.agents.whatsapp_reply.service.AgentReplyRepository",
+                        return_value=repo,
+                    ),
+                    patch(
+                        "app.modules.agents.whatsapp_reply.service.MetaConnectionRepository",
+                        return_value=SimpleNamespace(
+                            find_context_by_id=AsyncMock(return_value=connection)
+                        ),
+                    ),
+                    patch(
+                        "app.modules.agents.whatsapp_reply.service.WaChatRepository",
+                        return_value=SimpleNamespace(
+                            list_by_conversation=AsyncMock(return_value=[])
+                        ),
+                    ),
+                    patch(
+                        "app.modules.agents.whatsapp_reply.service.AgentRepository",
+                        return_value=SimpleNamespace(active_sources=AsyncMock(return_value=[])),
+                    ),
+                ):
+                    context = await worker._load(ClaimedReply("conv-a", 1, "inbound-a"))
+                if mode == "ai":
+                    self.assertIsNotNone(context)
+                    self.assertIs(context[0], conv)
+                    cache.set_ai_mode.assert_awaited_once_with("conv-a")
+                else:
+                    self.assertIsNone(context)
+                    cache.set_ai_mode.assert_not_awaited()
 
 
 class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
@@ -126,10 +157,8 @@ class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
         for phone in (TEST_PHONE, OTHER_PHONE):
             conv = await self.conversation(phone)
             self.assertEqual(await self.mode(conv.id), "human")
-            self.assertFalse(await AgentReplyRepository(self.session).allows_ai(conv.id))
         other = await self.conversation(OTHER_PHONE, other_tenant=True)
         self.assertEqual(await self.mode(other.id), "ai")
-        self.assertTrue(await AgentReplyRepository(self.session).allows_ai(other.id))
 
     async def test_no_agent_and_existing_human_stay_human(self) -> None:
         await self.session.execute(
@@ -145,23 +174,24 @@ class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
         await self.conversation(TEST_PHONE)
         self.assertEqual(await self.mode(conv.id), "human")
 
-    async def test_send_and_pipeline_guards_block_even_if_mode_is_manually_ai(self) -> None:
+    async def test_manual_ai_persists_and_allows_send_and_pipeline_in_test_mode(self) -> None:
         conv = await self.conversation(TEST_PHONE)
+        repo = AgentReplyRepository(self.session)
+        credentials = {"agent_id": "pilot-agent-000000001", "version": 1}
+        job = await self.job(conv.id)
+        self.assertFalse(await repo.guard_processing_locked(job, **credentials))
+        self.assertFalse(await repo.start_sending(job, **credentials))
         await self.session.execute(
             text("UPDATE wa_leads SET mode='ai' WHERE conv_id=:id"), {"id": conv.id}
         )
-        job = await self.job(conv.id)
-        repo = AgentReplyRepository(self.session)
-        credentials = {"agent_id": "pilot-agent-000000001", "version": 1}
-        self.assertFalse(await repo.allows_ai(conv.id))
-        self.assertFalse(await repo.guard_processing_locked(job, **credentials))
-        self.assertFalse(await repo.start_sending(job, **credentials))
-        settings.ailene_ai_test_mode = False
-        self.assertTrue(await repo.allows_ai(conv.id))
+        await self.conversation(TEST_PHONE)
+        self.assertEqual(await self.mode(conv.id), "ai")
         self.assertTrue(await repo.guard_processing_locked(job, **credentials))
         self.assertTrue(await repo.start_sending(job, **credentials))
         self.assertTrue(await repo.guard_send_locked(job, **credentials))
-        settings.ailene_ai_test_mode = True
+        await self.session.execute(
+            text("UPDATE wa_leads SET mode='human' WHERE conv_id=:id"), {"id": conv.id}
+        )
         self.assertFalse(await repo.guard_send_locked(job, **credentials))
 
     async def test_disabling_test_mode_restores_normal_new_conversation_rules(self) -> None:
@@ -169,6 +199,5 @@ class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
         settings.ailene_ai_test_mode = False
         conv = await self.conversation(OTHER_PHONE)
         self.assertEqual(await self.mode(conv.id), "ai")
-        self.assertTrue(await AgentReplyRepository(self.session).allows_ai(conv.id))
         await self.conversation(TEST_PHONE)
         self.assertEqual(await self.mode(existing.id), "human")

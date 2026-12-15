@@ -22,7 +22,7 @@ Halaman Sprint saat ini menjadi rujukan untuk durasi 10 minggu; salinan home lam
 
 ## Batas runtime
 
-Mode uji memakai [konfigurasi Ailene](../README.md#mode-uji-ailene): `AILENE_AI_TEST_MODE=true` membuat setiap chat masuk ditangani `human` dan memblokir automation AI. Set `false` untuk memakai aturan AI normal; conversation yang sudah `human` perlu diubah ke `ai` secara eksplisit. Pasang konfigurasi ke seluruh instance webhook dan worker.
+Mode uji memakai [konfigurasi Ailene](../README.md#mode-uji-ailene): `AILENE_AI_TEST_MODE=true` membuat conversation baru mulai pada mode `human`. Setelah mode diubah manual ke `ai`, balasan AI dapat berjalan dan chat masuk berikutnya mempertahankan mode tersebut. Set `false` untuk memakai aturan mode awal normal. Pasang konfigurasi ke seluruh instance webhook dan worker.
 
 Worker mengirim paling banyak 6.000 karakter knowledge gabungan (termasuk judul). Pertahankan paket ini di bawah batas itu atau ubah strategi pengambilan konteks sebelum menambah sumber. Prompt, personality, dan kondisi transfer dikirim terpisah dari knowledge.
 
