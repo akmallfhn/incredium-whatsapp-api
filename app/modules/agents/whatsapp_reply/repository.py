@@ -11,6 +11,7 @@ from app.modules.agents.entity import Agent, AgentReplyJob
 from app.modules.llm.entity import LlmModel
 from app.modules.tenant.entity import STATUS_ACTIVE, Tenant
 from app.modules.whatsapp.entity import MODE_AI, WaConversation, WaLead
+from app.shared.agent_policy import ai_tenant_allowed
 
 DEBOUNCE_SECONDS = 2
 
@@ -88,6 +89,14 @@ class AgentReplyRepository:
     async def conversation(self, conv_id: str) -> WaConversation | None:
         return await self._session.get(WaConversation, conv_id)
 
+    async def allows_ai(self, conv_id: str) -> bool:
+        allowed = (
+            select(WaConversation.id)
+            .join(Tenant, Tenant.id == WaConversation.tenant_id)
+            .where(WaConversation.id == conv_id, ai_tenant_allowed())
+        )
+        return bool((await self._session.execute(select(exists(allowed)))).scalar_one())
+
     async def lock_for_echo(self, conv_id: str) -> None:
         await self._session.execute(
             select(WaLead.conv_id).where(WaLead.conv_id == conv_id).with_for_update()
@@ -147,6 +156,7 @@ class AgentReplyRepository:
                 Agent.config_version == version,
                 WaLead.mode == MODE_AI,
                 WaLead.is_internal.is_(False),
+                ai_tenant_allowed(),
             )
         )
         stmt = (
@@ -179,7 +189,9 @@ class AgentReplyRepository:
     ) -> bool:
         tenant_id = (
             await self._session.execute(
-                select(WaConversation.tenant_id).where(WaConversation.id == job.conv_id)
+                select(WaConversation.tenant_id)
+                .join(Tenant, Tenant.id == WaConversation.tenant_id)
+                .where(WaConversation.id == job.conv_id, ai_tenant_allowed())
             )
         ).scalar_one_or_none()
         if tenant_id is None:
@@ -289,6 +301,7 @@ class AgentReplyRepository:
                 AgentReplyJob.generation == job.generation,
                 Agent.id == agent_id,
                 Agent.config_version == version,
+                ai_tenant_allowed(),
             )
         )
         result = await self._session.execute(

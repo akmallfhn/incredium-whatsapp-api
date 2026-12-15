@@ -31,6 +31,7 @@ from app.modules.whatsapp.entity import (
     WaLeadStage,
     WaWebhookEvent,
 )
+from app.shared.agent_policy import ai_tenant_allowed
 
 LIKE_ESCAPE = "\\"
 
@@ -218,10 +219,13 @@ class WaConversationRepository:
             .scalar_subquery()
         )
         has_agent = (
-            select(Tenant.active_agent_id)
-            .where(Tenant.id == tenant_id)
-            .scalar_subquery()
-            .is_not(None)
+            select(Tenant.id)
+            .where(
+                Tenant.id == tenant_id,
+                Tenant.active_agent_id.is_not(None),
+                ai_tenant_allowed(),
+            )
+            .exists()
         )
         await self._session.execute(
             pg_insert(WaLead)

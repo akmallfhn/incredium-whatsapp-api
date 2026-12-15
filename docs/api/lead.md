@@ -116,7 +116,7 @@ Mengambil data lead untuk satu percakapan WhatsApp, termasuk nama dan deskripsi 
 
 ## `POST /api/v1/leads/change-mode`
 
-Mengubah mode lead secara eksplisit menjadi `ai` atau `human`.
+Mengubah mode lead secara eksplisit menjadi `ai` atau `human`; mode `ai` tetap memerlukan agent aktif. Untuk Ailene, `AILENE_AI_TEST_MODE=true` memblokir balasan AI dan mengembalikan mode ke `human` saat chat inbound baru diterima.
 
 **Method:** `POST`
 

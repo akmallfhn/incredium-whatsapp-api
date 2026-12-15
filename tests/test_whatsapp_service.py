@@ -152,3 +152,47 @@ class WhatsAppStaffEchoTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(cache.delete_mode.await_count, int(takeover))
                 chats.upsert_message.assert_awaited_once()
                 replies.enqueue.assert_not_awaited()
+
+
+class WhatsAppInboundTestModeTest(unittest.IsolatedAsyncioTestCase):
+    async def test_inbound_becomes_human_when_test_mode_blocks_ai(self) -> None:
+        for allowed, inserted in ((False, True), (True, True), (False, False)):
+            with self.subTest(allowed=allowed, inserted=inserted):
+                conversations = SimpleNamespace(
+                    find_or_create=AsyncMock(return_value=SimpleNamespace(id="conv-a")),
+                    set_human_mode=AsyncMock(),
+                )
+                chats = SimpleNamespace(upsert_message=AsyncMock(return_value=("chat-a", inserted)))
+                replies = SimpleNamespace(
+                    allows_ai=AsyncMock(return_value=allowed), enqueue=AsyncMock()
+                )
+                cache = SimpleNamespace(delete_mode=AsyncMock())
+                service = WhatsAppWebhookService(
+                    SimpleNamespace(),
+                    connections=SimpleNamespace(),
+                    conversations=conversations,
+                    chats=chats,
+                    media=SimpleNamespace(),
+                    storage=SimpleNamespace(),
+                    replies=replies,
+                    cache=cache,
+                    pdf_semaphore=asyncio.Semaphore(1),
+                )
+                await service._append_inbound_chat(
+                    tenant_id="tenant-a",
+                    meta_connection_id="connection-a",
+                    full_name="Contact",
+                    phone_number="6281234567890",
+                    wam_id="wam-a",
+                    msg_type="text",
+                    message="Halo",
+                    attachment=None,
+                    sent_at_unix="1796976000",
+                    context_wam_id=None,
+                )
+                chats.upsert_message.assert_awaited_once()
+                self.assertEqual(replies.enqueue.await_count, int(inserted and allowed))
+                self.assertEqual(
+                    conversations.set_human_mode.await_count, int(inserted and not allowed)
+                )
+                self.assertEqual(cache.delete_mode.await_count, int(inserted and not allowed))

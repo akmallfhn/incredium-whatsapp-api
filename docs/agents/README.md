@@ -19,6 +19,16 @@ Prompt, personality, kondisi transfer, sumber konteks, dan batas operasi Ailene 
 - Pemeriksaan akhir dan guard tulis berada di SQL agar konfigurasi, mode, atau generasi job yang berubah tidak menghasilkan balasan usang.
 - Semua repository, service, dan pekerja dirakit di [app/server.py](../../app/server.py).
 
+## Mode uji Ailene
+
+`AILENE_AI_TEST_MODE` aktif secara default dan hanya berlaku untuk tenant dengan slug tepat `ailene`. Saat `true`, conversation baru dibuat dalam mode `human`, dan setiap chat inbound baru pada conversation lama juga mengubah mode menjadi `human`. Pesan tetap disimpan, cache mode dibersihkan, dan pekerjaan balasan baru tidak dibuat. Worker memblokir LLM, pengiriman balasan, dan perubahan pipeline untuk Ailene selama mode uji aktif, termasuk pekerjaan yang sudah terantre.
+
+Saat `AILENE_AI_TEST_MODE=false`, aturan AI normal berlaku: conversation baru memakai mode `ai` jika tenant memiliki agent aktif. Mode conversation lama tidak otomatis berubah; ubah ke `ai` bila ingin mengaktifkan balasan. Tidak ada konfigurasi nomor uji atau perubahan perilaku tenant lain.
+
+Terapkan konfigurasi ke seluruh instance webhook dan worker lalu restart. Menyimpan konfigurasi lokal tidak memperbarui environment Railway.
+
+Tes mode uji memakai `INCREDIUM_TEST_DATABASE_URL` menuju database localhost sementara yang sudah dipasang dari DDL referensi, dengan ekstensi `pg_trgm`, fungsi `nanoid()`, dan role Supabase yang diperlukan. Semua data sintetis dibatalkan melalui rollback; tes menolak hostname nonlokal dan dilewati bila variabel belum diisi. Jalankan bersama suite melalui `uv run python -m unittest discover -s tests`. Tes tidak memanggil Meta, provider LLM, atau API pipeline eksternal.
+
 ## Pipeline Ailene
 
 Isi `AILENE_API_BASE_URL` dengan origin backend Go `ailene-os-apis`, tanpa `/api/v2`, dan `AILENE_API_CLIENT_SECRET` dengan `CLIENT_SECRET` backend tersebut. Deploy perubahan Go sebelum Python. Keduanya opsional; tanpa pasangan konfigurasi ini, worker tetap membalas tanpa integrasi pipeline. Hanya tenant dengan slug tepat `ailene` yang memanggil integrasi ini. Konfigurasi ini tidak mengaktifkan agent tenant.

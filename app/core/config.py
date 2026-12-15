@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     ailene_api_base_url: str = ""
     ailene_api_client_secret: str = ""
 
+    # Mode uji Ailene memaksa pesan masuk ditangani human.
+    ailene_ai_test_mode: bool = True
+
     # Cache konfigurasi agent; tanpa kredensial, pembacaan langsung ke Postgres.
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""

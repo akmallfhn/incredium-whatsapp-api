@@ -22,6 +22,8 @@ Halaman Sprint saat ini menjadi rujukan untuk durasi 10 minggu; salinan home lam
 
 ## Batas runtime
 
+Mode uji memakai [konfigurasi Ailene](../README.md#mode-uji-ailene): `AILENE_AI_TEST_MODE=true` membuat setiap chat masuk ditangani `human` dan memblokir automation AI. Set `false` untuk memakai aturan AI normal; conversation yang sudah `human` perlu diubah ke `ai` secara eksplisit. Pasang konfigurasi ke seluruh instance webhook dan worker.
+
 Worker mengirim paling banyak 6.000 karakter knowledge gabungan (termasuk judul). Pertahankan paket ini di bawah batas itu atau ubah strategi pengambilan konteks sebelum menambah sumber. Prompt, personality, dan kondisi transfer dikirim terpisah dari knowledge.
 
 Agent menghasilkan `reply`, `transfer`, atau `skip`, serta field opsional `pipeline_stage` dan `pipeline_reason` bila [integrasi pipeline](../README.md#pipeline-ailene) dikonfigurasi dan conversation sudah terhubung. Stage SDR berikutnya dipilih dari katalog API Go; alasan perubahan tersimpan di riwayat pipeline. `qualified` berarti kebutuhan bisnis relevan dan kesediaan first meeting, tanpa syarat budget/paket. Preferensi jadwal belum berarti `meeting_booked`, dan worker tetap tidak memiliki tool kalender atau booking. Cabang transfer mengubah mode ke human tanpa mengirim pesan, membuat tugas, atau memberi notifikasi staf, tetapi dapat didahului kemajuan pipeline. Field `reason` aksi percakapan tetap tidak dipersist; `pipeline_reason` khusus audit perubahan stage. Penghapusan data dan konfirmasi jadwal tetap tugas manusia.
