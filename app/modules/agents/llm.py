@@ -10,6 +10,7 @@ from app.core import constants
 from app.core.config import settings
 
 DEFAULT_TIMEOUT = 120.0
+DEEPSEEK_REASONING_TOKENS = 8192
 
 
 class Tier(StrEnum):
@@ -49,16 +50,28 @@ def _primary(tier: Tier, max_tokens: int, timeout: float) -> BaseChatModel:
     nama = provider()
     model = PROVIDER_MODELS[nama][tier]
     if nama == "deepseek":
-        from langchain_deepseek import ChatDeepSeek
-
-        return ChatDeepSeek(
-            model=model, api_key=settings.deepseek_api_key, max_tokens=max_tokens, timeout=timeout
-        )
+        return _deepseek(model, max_tokens, timeout)
 
     from langchain_openai import ChatOpenAI
 
     return ChatOpenAI(
         model=model, api_key=settings.openai_api_key, max_tokens=max_tokens, timeout=timeout
+    )
+
+
+def _deepseek(model: str, max_tokens: int, timeout: float) -> BaseChatModel:
+    from langchain_deepseek import ChatDeepSeek
+
+    if not settings.deepseek_api_key:
+        raise RuntimeError("DEEPSEEK_API_KEY is empty")
+    # Batas API mencakup reasoning dan jawaban, jadi sisakan ruang untuk keduanya.
+    return ChatDeepSeek(
+        model=model,
+        api_key=settings.deepseek_api_key,
+        reasoning_effort="high",
+        extra_body={"thinking": {"type": "enabled"}},
+        max_tokens=max_tokens + DEEPSEEK_REASONING_TOKENS,
+        timeout=timeout,
     )
 
 
@@ -118,16 +131,7 @@ def build_agent_llm(
             timeout=timeout,
         )
     elif provider_name == "deepseek":
-        from langchain_deepseek import ChatDeepSeek
-
-        if not settings.deepseek_api_key:
-            raise RuntimeError("DEEPSEEK_API_KEY is empty")
-        llm = ChatDeepSeek(
-            model=model_name,
-            api_key=settings.deepseek_api_key,
-            max_tokens=max_tokens,
-            timeout=timeout,
-        )
+        llm = _deepseek(model_name, max_tokens, timeout)
     else:
         raise RuntimeError(f"unsupported LLM provider: {provider_name}")
     return _prepare(

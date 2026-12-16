@@ -35,3 +35,9 @@ Sebelum aktivasi, uji percakapan sintetis untuk pertanyaan layanan/harga, prefer
 Prompt, personality, kondisi transfer, dan knowledge sudah disimpan di database Incredium untuk **Asisten Ailene**, dengan model `deepseek-flash`. `tenants.active_agent_id` tetap null sesuai instruksi pengguna; belum ada balasan pelanggan yang diaktifkan. Setelah penajaman goal first meeting, knowledge beserta judul berukuran 5.695 karakter dan tidak terpotong oleh batas worker.
 
 Delapan belas skenario sintetis melalui graph dan LLM lulus: layanan, harga umum, quotation, permintaan manusia, penarikan izin, konfirmasi jadwal, durasi/minimum Sprint, lampiran audio, injeksi instruksi, bantuan LMS, penutup percakapan, langsung ingin meeting tanpa budget/paket, persetujuan ajakan, tanggal ambigu, zona waktu belum jelas, jadwal lengkap, pertanyaan slot kalender, dan belum siap meeting. Uji tidak mengirim pesan ke Meta. Kredensial OpenAI lokal yang tersedia ditolak saat pemeriksaan; model DeepSeek pada katalog yang ada berhasil diuji. Kredensial deployment tetap perlu valid saat kelak agent diaktifkan.
+
+## Pilihan reasoning 16 Desember 2026
+
+Katalog menambahkan **DeepSeek V4 Pro (Reasoning)** dengan `api_model=deepseek-v4-pro` dan `model_id=5`. Factory memakai thinking `high` dengan tambahan anggaran 8.192 token. Deploy kode reasoning sebelum memilih model ini untuk agent aktif, lalu gunakan alur update agent agar versi dan cache diperbarui. Penambahan katalog sendiri tidak mengganti model agent Ailene yang sedang aktif.
+
+Tiga skenario sintetis melalui API Pro dan graph berhasil: konsultasi awal tanpa budget, permintaan booking langsung yang tetap membutuhkan konfirmasi staf, dan permintaan manusia yang menghasilkan `transfer`. Waktu respons pengujian sekitar 3–10 detik, bukan jaminan latensi produksi. Pengujian hanya membaca konfigurasi agent dan tidak mengirim pesan melalui Meta atau mengubah pipeline.

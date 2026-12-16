@@ -272,10 +272,22 @@ Mengembalikan katalog model dengan `provider_id`, `provider_name` (nama tampilan
         "description": "Cocok untuk percakapan harian yang perlu penalaran bertahap dengan respons cepat.",
         "created_at": "2026-10-13T07:08:08+00:00",
         "updated_at": "2026-10-13T07:08:08+00:00"
+      },
+      {
+        "id": 5,
+        "provider_id": 3,
+        "provider_name": "DeepSeek",
+        "api_provider": "deepseek",
+        "provider_image_url": "https://zxsbslyyzdpkqwwelgzp.supabase.co/storage/v1/object/public/pureva/llm/provider/icon_deepseek.svg",
+        "api_model": "deepseek-v4-pro",
+        "display_name": "DeepSeek V4 Pro (Reasoning)",
+        "description": "Model Pro untuk penalaran bertahap dan percakapan kompleks. Worker memakai thinking high dengan anggaran reasoning tambahan; dapat menambah biaya dan waktu respons.",
+        "created_at": "2026-12-16T04:52:02.975006+00:00",
+        "updated_at": "2026-12-16T04:52:02.975006+00:00"
       }
     ],
     "metapaging": {
-      "total_data": 3,
+      "total_data": 4,
       "total_page": 1,
       "current_page": 1,
       "page_size": 20

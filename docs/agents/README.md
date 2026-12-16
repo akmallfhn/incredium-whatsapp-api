@@ -19,6 +19,16 @@ Prompt, personality, kondisi transfer, sumber konteks, dan batas operasi Ailene 
 - Pemeriksaan akhir dan guard tulis berada di SQL agar konfigurasi, mode, atau generasi job yang berubah tidak menghasilkan balasan usang.
 - Semua repository, service, dan pekerja dirakit di [app/server.py](../../app/server.py).
 
+## Reasoning DeepSeek
+
+Factory bersama mengirim `thinking.type=enabled` dan `reasoning_effort=high` untuk model DeepSeek, termasuk `deepseek-flash` dan `deepseek-v4-pro`. Pilih model melalui `agents.model_id` yang merujuk katalog `llm_models`; Pro tersedia sebagai **DeepSeek V4 Pro (Reasoning)**. Mengganti model agent perlu menaikkan `config_version` dan menghapus cache konfigurasi melalui alur update agent.
+
+DeepSeek mengaktifkan thinking secara default, tetapi batas lama worker sebesar 1.024 token juga membatasi ruang reasoning. Factory kini menambahkan 8.192 token ke anggaran pemanggil: worker WhatsApp memiliki batas gabungan reasoning dan JSON sebesar 9.216 token. Ini satu batas gabungan, bukan jaminan pembagian token; keluaran yang terpotong tetap dianggap gagal dan mengikuti retry job. Timeout tiap panggilan tetap 120 detik. Respons WhatsApp tetap dibatasi 4.096 karakter.
+
+Parser hanya memakai JSON jawaban akhir untuk keputusan `reply`, `transfer`, atau `skip`; `reasoning_content` tidak dikirim ke pelanggan atau disimpan sebagai chat. JSON mode dipertahankan agar reasoning tidak membutuhkan tool call tambahan. Pro dan reasoning yang lebih panjang dapat menambah biaya dan waktu respons. Uji dengan percakapan sintetis tanpa memanggil Meta sebelum mengganti model agent aktif.
+
+Parameter mengikuti [Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/) dan [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) DeepSeek, diperiksa 16 Desember 2026. Kode worker perlu dideploy sebelum model agent aktif dipindahkan ke Pro agar anggaran token baru dipakai.
+
 ## Mode uji Ailene
 
 `AILENE_AI_TEST_MODE` aktif secara default dan hanya berlaku untuk tenant dengan slug tepat `ailene`. Saat `true`, conversation baru dibuat dalam mode `human`. Pengguna dapat mengubah mode secara manual ke `ai` untuk menguji balasan otomatis. Chat inbound berikutnya mempertahankan mode yang sudah tersimpan; test mode tidak memblokir worker, pengiriman balasan, atau perubahan pipeline pada conversation mode `ai`. Agent aktif, status tenant, kontak internal, jendela layanan WhatsApp, dan guard job tetap diperiksa seperti biasa.
