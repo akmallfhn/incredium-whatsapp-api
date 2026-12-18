@@ -1,17 +1,28 @@
 """Graph keputusan balas atau alihkan percakapan ke staf."""
 
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Literal, TypedDict
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from app.core import constants
 from app.modules.agents.llm import build_agent_llm
 from app.modules.agents.whatsapp_reply.pipeline_client import PipelineContext
 
 logger = logging.getLogger(__name__)
 MAX_OUTPUT_TOKENS = 1024
+
+
+def _now_wib_label() -> str:
+    try:
+        tz = ZoneInfo(constants.STAT_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = timezone(timedelta(hours=7))
+    return f"{datetime.now(tz).strftime('%Y-%m-%d %H:%M')} WIB"
 
 
 class ReplyDecision(BaseModel):
@@ -52,6 +63,12 @@ async def _decide(state: ReplyState) -> ReplyState:
             "Kembalikan JSON valid dengan field action (reply, transfer, atau skip), "
             "message, dan reason. Untuk reply, isi message singkat dalam bahasa percakapan. "
             "Jangan menjawab hal yang tidak didukung pengetahuan yang tersedia. "
+            "Evaluasi kondisi alihkan ke staf berdasarkan pesan terbaru pelanggan dan sesi aktif "
+            "saat ini. Jika pemicu transfer hanya berasal dari riwayat lama (hari sebelumnya atau "
+            "sebelum staf membalas) sementara mode AI kini aktif kembali dan pesan terbaru hanya "
+            "menyapa atau memulai pertanyaan baru tanpa mengungkit topik lama tersebut, pilih "
+            "reply untuk menyambut dan menanyakan kebutuhan saat ini—jangan mengulang transfer "
+            "lama. "
             "Jika tidak ada konteks pipeline, pipeline_stage harus null."
         )
         pipeline = state.get("pipeline")
@@ -73,6 +90,7 @@ async def _decide(state: ReplyState) -> ReplyState:
             )
         pipeline_text = pipeline.model_dump_json() if pipeline else "Tidak terhubung."
         context = (
+            f"Waktu sekarang: {_now_wib_label()}\n\n"
             f"Pengetahuan:\n{state['knowledge']}\n\nRiwayat pesan:\n{state['transcript']}"
             f"\n\nPipeline terhubung (konteks sistem):\n{pipeline_text}"
         )

@@ -12,6 +12,7 @@ from app.modules.lead.schema import (
 )
 from app.modules.whatsapp.entity import WaConversation, WaLead, WaLeadStage
 from app.shared import pagination
+from app.shared.agent_cache import AgentCache
 from app.shared.response import ApiError
 
 
@@ -36,10 +37,18 @@ def _lead_stage_payload(lead: WaLead, stage: WaLeadStage | None) -> dict[str, An
 
 
 class LeadService:
-    def __init__(self, session: AsyncSession, *, auth: AuthService, leads: LeadRepository) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        auth: AuthService,
+        leads: LeadRepository,
+        cache: AgentCache | None = None,
+    ) -> None:
         self._session = session
         self._auth = auth
         self._leads = leads
+        self._cache = cache
 
     async def _conversation(self, conv_id: str, token: str) -> WaConversation:
         user = await self._auth.authenticate(token)
@@ -59,6 +68,8 @@ class LeadService:
             raise ApiError(404, "lead not found")
         lead.mode = req.mode
         await self._session.commit()
+        if self._cache is not None:
+            await self._cache.delete_mode(req.conv_id)
         await self._session.refresh(lead)
         return _lead_payload(lead)
 

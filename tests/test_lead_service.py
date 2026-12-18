@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from app.modules.lead.schema import LeadDetailsRequest, LeadUpdateRequest
+from app.modules.lead.schema import LeadChangeModeRequest, LeadDetailsRequest, LeadUpdateRequest
 from app.modules.lead.service import LeadService
 
 
@@ -77,3 +77,18 @@ class LeadStagePayloadTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(data["stage_desc"])
         self.leads.stage.assert_not_awaited()
         self.leads.stage_by_id.assert_not_awaited()
+
+    async def test_change_mode_invalidates_mode_cache(self) -> None:
+        cache = SimpleNamespace(delete_mode=AsyncMock())
+        auth = SimpleNamespace(
+            authenticate=AsyncMock(return_value={"tenants": [{"id": "tenant-a"}]})
+        )
+        service = LeadService(self.session, auth=auth, leads=self.leads, cache=cache)
+
+        data = await service.change_mode(
+            LeadChangeModeRequest(conv_id="conversation-a", mode="human"), "token"
+        )
+
+        self.assertEqual(data["mode"], "human")
+        self.session.commit.assert_awaited_once()
+        cache.delete_mode.assert_awaited_once_with("conversation-a")

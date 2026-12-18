@@ -1,0 +1,121 @@
+import unittest
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from app.modules.agents.whatsapp_reply.graph import ReplyDecision, build_reply_graph
+from app.modules.agents.whatsapp_reply.repository import ClaimedReply
+from app.modules.agents.whatsapp_reply.service import AgentReplyWorker, _format_transcript
+
+
+class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
+    def test_format_transcript_includes_wib_timestamps(self) -> None:
+        chats = [
+            SimpleNamespace(
+                direction="inbound",
+                message="hlo",
+                type="text",
+                created_at=datetime(2026, 12, 18, 9, 1, 25, tzinfo=timezone.utc),
+            ),
+            SimpleNamespace(
+                direction="outbound",
+                message="Halo juga",
+                type="text",
+                created_at=datetime(2026, 12, 16, 4, 36, 4, tzinfo=timezone.utc),
+            ),
+            SimpleNamespace(direction="inbound", message="", type="audio"),
+        ]
+
+        transcript = _format_transcript(chats)
+
+        self.assertEqual(
+            transcript,
+            "Pelanggan: [audio]\n"
+            "[2026-12-16 11:36 WIB] Tim: Halo juga\n"
+            "[2026-12-18 16:01 WIB] Pelanggan: hlo",
+        )
+
+    async def test_graph_includes_current_time_and_recency_instruction(self) -> None:
+        decision = ReplyDecision(action="reply", message="Halo!", reason="Sapaan baru.")
+        llm = SimpleNamespace(ainvoke=AsyncMock(return_value=decision))
+
+        with patch("app.modules.agents.whatsapp_reply.graph.build_agent_llm", return_value=llm):
+            state = await build_reply_graph().ainvoke(
+                {
+                    "provider": "test",
+                    "api_model": "test",
+                    "name": "Ailene",
+                    "system_prompt": "Bantu pelanggan.",
+                    "transfer_conditions": "Keluhan.",
+                    "knowledge": "Info Ailene.",
+                    "transcript": "[2026-12-18 16:01 WIB] Pelanggan: hlo",
+                    "pipeline": None,
+                }
+            )
+
+        self.assertEqual(state["decision"], decision)
+        messages = llm.ainvoke.call_args.args[0]
+        self.assertIn(
+            "Evaluasi kondisi alihkan ke staf berdasarkan pesan terbaru", messages[0].content
+        )
+        self.assertIn("Waktu sekarang:", messages[1].content)
+
+    async def test_worker_logs_decision_action_and_reason(self) -> None:
+        pipelines = SimpleNamespace(enabled=False)
+        cache = SimpleNamespace(delete_agent=AsyncMock(), delete_mode=AsyncMock())
+        worker = AgentReplyWorker(messages=SimpleNamespace(), cache=cache, pipelines=pipelines)
+        worker._load = AsyncMock(
+            return_value=(
+                SimpleNamespace(tenant_id="tenant-a"),
+                {
+                    "agent_id": "agent-a",
+                    "version": 1,
+                    "provider": "test",
+                    "api_model": "test",
+                    "name": "AI",
+                    "system_prompt": "Prompt",
+                    "transfer_conditions": "Transfer",
+                },
+                "[2026-12-18 16:01 WIB] Pelanggan: minta manusia",
+                "Knowledge",
+                SimpleNamespace(access_token="token", tenant_slug="ailene"),
+            )
+        )
+        worker._graph = SimpleNamespace(
+            ainvoke=AsyncMock(
+                return_value={
+                    "decision": ReplyDecision(
+                        action="transfer",
+                        reason="Pelanggan meminta berbicara dengan staf.",
+                    )
+                }
+            )
+        )
+        repo = SimpleNamespace(
+            transfer=AsyncMock(return_value=True),
+            finish=AsyncMock(),
+            requeue=AsyncMock(),
+        )
+
+        @asynccontextmanager
+        async def session_scope():
+            yield SimpleNamespace(commit=AsyncMock())
+
+        with (
+            patch("app.modules.agents.whatsapp_reply.service.session_scope", session_scope),
+            patch(
+                "app.modules.agents.whatsapp_reply.service.AgentReplyRepository", return_value=repo
+            ),
+            self.assertLogs("app.modules.agents.whatsapp_reply.service", level="INFO") as logs,
+        ):
+            await worker._process(ClaimedReply("conv-a", 1, "chat-a"))
+
+        self.assertTrue(
+            any(
+                "conv_id=conv-a" in line
+                and "action=transfer" in line
+                and "Pelanggan meminta berbicara dengan staf." in line
+                for line in logs.output
+            )
+        )

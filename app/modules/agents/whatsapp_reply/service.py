@@ -3,7 +3,9 @@
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.core import constants
 from app.db.session import session_scope
 from app.modules.agents.repository import AgentRepository
 from app.modules.agents.whatsapp_reply.graph import build_reply_graph
@@ -22,6 +24,30 @@ MAX_ATTEMPTS = 5
 BATCH_SIZE = 10
 MAX_TEXT_LENGTH = 4096
 CUSTOMER_WINDOW = timedelta(hours=24)
+
+
+def _wib_tz():
+    try:
+        return ZoneInfo(constants.STAT_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError):
+        return timezone(timedelta(hours=7))
+
+
+def _format_transcript(chats: list) -> str:
+    """Sertakan waktu tiap pesan agar AI membedakan percakapan baru dari riwayat lama."""
+    tz = _wib_tz()
+    lines: list[str] = []
+    for chat in reversed(chats):
+        role = "Pelanggan" if chat.direction == "inbound" else "Tim"
+        body = chat.message or f"[{chat.type}]"
+        created_at = getattr(chat, "created_at", None)
+        if isinstance(created_at, datetime):
+            dt = created_at if created_at.tzinfo else created_at.replace(tzinfo=timezone.utc)
+            prefix = f"[{dt.astimezone(tz).strftime('%Y-%m-%d %H:%M')} WIB] "
+        else:
+            prefix = ""
+        lines.append(f"{prefix}{role}: {body}")
+    return "\n".join(lines)[-8000:]
 
 
 class AgentReplyWorker:
@@ -87,6 +113,14 @@ class AgentReplyWorker:
             if state.get("error"):
                 raise RuntimeError(state["error"])
             decision = state.get("decision")
+            if decision is not None:
+                logger.info(
+                    "agent reply: conv_id=%s action=%s pipeline_stage=%s reason=%s",
+                    job.conv_id,
+                    decision.action,
+                    decision.pipeline_stage,
+                    decision.reason,
+                )
             if decision is not None and pipeline is not None and decision.pipeline_stage:
                 async with session_scope() as session:
                     repo = AgentReplyRepository(session)
@@ -217,11 +251,7 @@ class AgentReplyWorker:
             chats = await WaChatRepository(session).list_by_conversation(
                 conv_id=job.conv_id, limit=30, skip=0
             )
-            transcript = "\n".join(
-                f"{'Pelanggan' if chat.direction == 'inbound' else 'Tim'}: "
-                f"{chat.message or '[' + chat.type + ']'}"
-                for chat in reversed(chats)
-            )[-8000:]
+            transcript = _format_transcript(chats)
             sources = await AgentRepository(session).active_sources(config["agent_id"])
             knowledge = "\n\n".join(f"{row.title}: {row.content}" for row in sources)[:6000]
             return conv, config, transcript, knowledge, connection

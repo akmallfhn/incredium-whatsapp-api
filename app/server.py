@@ -140,7 +140,12 @@ def build_patient_service(session: AsyncSession) -> PatientService:
 
 
 def build_lead_service(session: AsyncSession) -> LeadService:
-    return LeadService(session, auth=build_auth_service(session), leads=LeadRepository(session))
+    return LeadService(
+        session,
+        auth=build_auth_service(session),
+        leads=LeadRepository(session),
+        cache=AgentCache(http_client()),
+    )
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError):
