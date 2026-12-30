@@ -31,6 +31,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(ROLE_ENUM, server_default=text("'Member'"))
     password_hash: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(STATUS_ENUM, server_default=text("'active'"))
+    is_genesis: Mapped[bool] = mapped_column(Boolean, server_default=text("FALSE"))
     created_at: Mapped[datetime] = mapped_column(server_default=text("CURRENT_TIMESTAMP"))
     updated_at: Mapped[datetime] = mapped_column(
         server_default=text("CURRENT_TIMESTAMP"), onupdate=text("CURRENT_TIMESTAMP")

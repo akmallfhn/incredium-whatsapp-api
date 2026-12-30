@@ -104,6 +104,7 @@ CREATE TABLE users (
   role           user_role_enum  NOT NULL     DEFAULT 'Member',
   password_hash  TEXT                NULL,
   status         status_enum     NOT NULL     DEFAULT 'active',
+  is_genesis     BOOLEAN         NOT NULL     DEFAULT FALSE,
   created_at     TIMESTAMPTZ     NOT NULL     DEFAULT CURRENT_TIMESTAMP,
   updated_at     TIMESTAMPTZ     NOT NULL     DEFAULT CURRENT_TIMESTAMP
 );

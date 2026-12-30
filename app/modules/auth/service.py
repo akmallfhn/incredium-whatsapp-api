@@ -103,6 +103,7 @@ def _user_payload(user: User, tenants: list[Tenant]) -> dict[str, Any]:
         "avatar": user.avatar,
         "role": user.role,
         "status": user.status,
+        "is_genesis": user.is_genesis,
         "tenants": [
             {
                 "id": tenant.id,

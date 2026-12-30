@@ -24,6 +24,7 @@ Bentuk yang sama dipakai `login`, `check-session`, dan sebagai sumber data profi
 | `avatar` | string \| null | URL foto, boleh kosong |
 | `role` | string | `Super Admin`, `Administrator`, atau `Member` |
 | `status` | string | selalu `active` di respons; user `inactive` tidak bisa login |
+| `is_genesis` | boolean | `true` membuat dashboard memakai logo Genesis; default `false` |
 | `tenants` | object[] | Tenant aktif yang boleh diakses. Bisa kosong. Setiap item berisi `id`, `name`, `slug`, dan `image_url` (URL atau `null`). |
 
 ## Endpoints
@@ -73,6 +74,7 @@ Domain special-use seperti `.test`, `.local`, dan `.invalid` ditolak validator s
       "avatar": null,
       "role": "Super Admin",
       "status": "active",
+      "is_genesis": false,
       "tenants": [
         {
           "id": "8yuPA4qUjqC3OfizucQoH",
@@ -120,6 +122,7 @@ Datanya dibaca ulang dari database tiap panggilan, bukan dari isi JWT — jadi p
     "avatar": null,
     "role": "Super Admin",
     "status": "active",
+    "is_genesis": false,
     "tenants": [
       {
         "id": "8yuPA4qUjqC3OfizucQoH",
