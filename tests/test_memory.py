@@ -242,6 +242,8 @@ class MemoryPromptTest(unittest.IsolatedAsyncioTestCase):
                     "knowledge": "Info.",
                     "memory": memory,
                     "transcript": "Pelanggan: halo",
+                    "customer_name": "",
+                    "company_name": "",
                     "pipeline": None,
                 }
             )

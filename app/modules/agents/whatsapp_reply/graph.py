@@ -44,6 +44,8 @@ class ReplyState(TypedDict, total=False):
     transcript: str
     knowledge: str
     memory: str
+    customer_name: str
+    company_name: str
     pipeline: PipelineContext | None
     decision: ReplyDecision
     error: str
@@ -100,8 +102,12 @@ async def _decide(state: ReplyState) -> ReplyState:
                 "tentang pelanggan, dan jangan menjadikannya bukti untuk pipeline_stage."
             )
         pipeline_text = pipeline.model_dump_json() if pipeline else "Tidak terhubung."
+        customer_name = (state.get("customer_name") or "").strip() or "Tidak diketahui"
+        company_name = (state.get("company_name") or "").strip() or "Tidak diketahui"
         context = (
-            f"Waktu sekarang: {_now_wib_label()}\n\n"
+            f"Waktu sekarang: {_now_wib_label()}\n"
+            f"Nama profil WhatsApp: {customer_name}\n"
+            f"Nama perusahaan: {company_name}\n\n"
             f"Pengetahuan:\n{state['knowledge']}\n\nRiwayat pesan:\n{state['transcript']}"
             f"\n\nPipeline terhubung (konteks sistem):\n{pipeline_text}"
         )

@@ -141,7 +141,7 @@ class PipelineWorkerTest(unittest.IsolatedAsyncioTestCase):
         )
         worker._load = AsyncMock(
             return_value=(
-                SimpleNamespace(tenant_id="tenant-a"),
+                SimpleNamespace(tenant_id="tenant-a", full_name="Budi"),
                 {
                     "agent_id": "agent-a",
                     "version": 1,
@@ -154,6 +154,7 @@ class PipelineWorkerTest(unittest.IsolatedAsyncioTestCase):
                 "Pelanggan: Siap meeting.",
                 "Knowledge",
                 SimpleNamespace(access_token="token", tenant_slug=slug),
+                "",
             )
         )
         worker._graph = SimpleNamespace(

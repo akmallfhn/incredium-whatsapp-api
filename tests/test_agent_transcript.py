@@ -64,6 +64,8 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
                     "transfer_conditions": "Keluhan.",
                     "knowledge": "Info Ailene.",
                     "transcript": "[2026-12-18 16:01 WIB] Pelanggan: hlo",
+                    "customer_name": "Budi Santoso",
+                    "company_name": "PT Contoh",
                     "pipeline": None,
                 }
             )
@@ -74,6 +76,8 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
             "Evaluasi kondisi alihkan ke staf berdasarkan pesan terbaru", messages[0].content
         )
         self.assertIn("Waktu sekarang:", messages[1].content)
+        self.assertIn("Nama profil WhatsApp: Budi Santoso", messages[1].content)
+        self.assertIn("Nama perusahaan: PT Contoh", messages[1].content)
 
     async def test_worker_logs_decision_action_and_reason(self) -> None:
         pipelines = SimpleNamespace(enabled=False)
@@ -86,7 +90,7 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
         )
         worker._load = AsyncMock(
             return_value=(
-                SimpleNamespace(tenant_id="tenant-a"),
+                SimpleNamespace(tenant_id="tenant-a", full_name="Budi"),
                 {
                     "agent_id": "agent-a",
                     "version": 1,
@@ -99,6 +103,7 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
                 "[2026-12-18 16:01 WIB] Pelanggan: minta manusia",
                 "Knowledge",
                 SimpleNamespace(access_token="token", tenant_slug="ailene"),
+                "PT Contoh",
             )
         )
         worker._graph = SimpleNamespace(
@@ -149,7 +154,7 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
         )
         worker._load = AsyncMock(
             return_value=(
-                SimpleNamespace(tenant_id="tenant-a", phone_number="62811"),
+                SimpleNamespace(tenant_id="tenant-a", phone_number="62811", full_name="Budi"),
                 {
                     "agent_id": "agent-a",
                     "version": 1,
@@ -166,6 +171,7 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
                     tenant_slug="ailene",
                     phone_number_id="phone-a",
                 ),
+                "",
             )
         )
         worker._graph = SimpleNamespace(

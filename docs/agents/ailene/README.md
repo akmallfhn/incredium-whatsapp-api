@@ -6,7 +6,7 @@ Konfigurasi disimpan untuk tenant dengan slug tepat `ailene`. Saat memasang, kun
 
 ## Tujuan: quick call 15 menit
 
-Automation membantu calon klien bersedia bertemu dan menyampaikan preferensi tanggal serta jam yang jelas. Zona waktu dianggap WIB kecuali pelanggan menyebut zona lain. Discovery cukup untuk memberi konteks; pemilihan paket, budget, proposal, negosiasi, dan closing bukan target automation. Jika pelanggan siap meeting, agent langsung membantu jadwal tanpa memperpanjang kualifikasi. Meeting masih perlu dikonfirmasi staf karena worker tidak memiliki tool kalender, undangan, atau reminder. Gaya bicara mengikuti SOUL SDR v2.1; fakta layanan tetap merujuk situs Ailene, bukan placeholder playbook yang belum diisi.
+Automation membantu calon klien bersedia bertemu dan menyampaikan preferensi tanggal serta jam yang jelas. Zona waktu dianggap WIB kecuali pelanggan menyebut zona lain. Discovery cukup untuk nama perusahaan dan kasus yang dialami; setelah itu ajak meeting, jangan berputar di kasus. Pemilihan paket, budget, proposal, negosiasi, dan closing bukan target automation. Jika pelanggan siap meeting, agent langsung membantu jadwal tanpa memperpanjang kualifikasi. Meeting masih perlu dikonfirmasi staf karena worker tidak memiliki tool kalender, undangan, atau reminder. Gaya bicara mengikuti SOUL SDR v2.1; fakta layanan tetap merujuk situs Ailene, bukan placeholder playbook yang belum diisi.
 
 ## Sumber konteks
 
@@ -47,3 +47,5 @@ Tiga skenario sintetis melalui API Pro dan graph berhasil: konsultasi awal tanpa
 Personality, system prompt, kondisi transfer, dan knowledge **Asisten Ailene** diperbarui dari SOUL dan playbook SDR v2.1. Agent tetap aktif; `new_chat_mode` tenant tidak diubah. Knowledge beserta judul di bawah batas 6.000 karakter. Tool yang disebut playbook tetapi belum ada di worker, seperti slot kalender, undangan Google, reminder, dan follow-up terjadwal, tidak dimasukkan ke prompt sebagai kemampuan agent.
 
 Balasan memakai baris baru, tanpa em dash, dan tidak menanyakan zona waktu bila WIB sudah jelas. Jawaban dan pertanyaan lanjutan dipisah menjadi paling banyak dua gelembung. Kemampuan dua gelembung baru aktif setelah kode worker di-deploy; sampai itu, field `message` tetap membawa teks gabungan dengan baris baru.
+
+Balasan tidak wajib dibuka dengan Halo. Jika nama sudah diketahui, agent memanggil Pak atau Bu diikuti nama depan dan memperkirakan sapaan dari nama itu. Worker meneruskan nama profil WhatsApp dan `wa_leads.brand_name` ke konteks. Sebelum ajakan meeting, agent menggali nama perusahaan dan kasus yang dialami, lalu berhenti menggali setelah konteks itu cukup. Perubahan harness nama dan perusahaan baru aktif setelah kode worker di-deploy.

@@ -13,7 +13,7 @@ from app.modules.agents.whatsapp_reply.pipeline_client import AilenePipelineClie
 from app.modules.agents.whatsapp_reply.repository import AgentReplyRepository, ClaimedReply
 from app.modules.memory.service import CustomerMemory
 from app.modules.meta.repository import MetaConnectionRepository
-from app.modules.whatsapp.entity import DIRECTION_OUTBOUND, SENDER_TYPE_AGENT
+from app.modules.whatsapp.entity import DIRECTION_OUTBOUND, SENDER_TYPE_AGENT, WaLead
 from app.modules.whatsapp.meta_client import MetaMessageClient
 from app.modules.whatsapp.repository import WaChatRepository
 from app.shared.agent_cache import AgentCache
@@ -106,7 +106,7 @@ class AgentReplyWorker:
             if context is None:
                 await self._finish(job)
                 return
-            conv, config, transcript, knowledge, connection = context
+            conv, config, transcript, knowledge, connection, company_name = context
             if not connection.access_token:
                 raise RuntimeError("active WhatsApp connection has no access token")
             pipeline = None
@@ -124,6 +124,8 @@ class AgentReplyWorker:
                     "transcript": transcript,
                     "knowledge": knowledge,
                     "memory": memory,
+                    "customer_name": (conv.full_name or "").strip(),
+                    "company_name": company_name,
                     "pipeline": pipeline,
                 }
             )
@@ -278,7 +280,9 @@ class AgentReplyWorker:
             transcript = _format_transcript(chats)
             sources = await AgentRepository(session).active_sources(config["agent_id"])
             knowledge = "\n\n".join(f"{row.title}: {row.content}" for row in sources)[:6000]
-            return conv, config, transcript, knowledge, connection
+            lead = await session.get(WaLead, job.conv_id)
+            company_name = (lead.brand_name or "").strip() if lead is not None else ""
+            return conv, config, transcript, knowledge, connection, company_name
 
     async def _finish(self, job: ClaimedReply) -> None:
         async with session_scope() as session:

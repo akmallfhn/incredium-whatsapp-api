@@ -43,7 +43,7 @@ class ConversationModeWorkerTest(unittest.IsolatedAsyncioTestCase):
 
                 @asynccontextmanager
                 async def session_scope():
-                    yield SimpleNamespace()
+                    yield SimpleNamespace(get=AsyncMock(return_value=None))
 
                 with (
                     patch("app.modules.agents.whatsapp_reply.service.session_scope", session_scope),
@@ -72,6 +72,7 @@ class ConversationModeWorkerTest(unittest.IsolatedAsyncioTestCase):
                 if mode == "ai":
                     self.assertIsNotNone(context)
                     self.assertIs(context[0], conv)
+                    self.assertEqual(context[5], "")
                     cache.set_ai_mode.assert_awaited_once_with("conv-a")
                 else:
                     self.assertIsNone(context)
