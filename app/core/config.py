@@ -34,9 +34,6 @@ class Settings(BaseSettings):
     ailene_api_base_url: str = ""
     ailene_api_client_secret: str = ""
 
-    # Mode uji Ailene hanya menentukan mode awal conversation baru menjadi human.
-    ailene_ai_test_mode: bool = True
-
     # Ingatan pelanggan di Honcho; dinyalakan per tenant lewat tenants.is_honcho_enabled.
     honcho_base_url: str = "https://api.honcho.dev"
     honcho_api_key: str = ""

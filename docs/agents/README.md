@@ -30,15 +30,21 @@ Parser hanya memakai JSON jawaban akhir untuk keputusan `reply`, `transfer`, ata
 
 Parameter mengikuti [Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/) dan [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) DeepSeek, diperiksa 16 Desember 2026. Kode worker perlu dideploy sebelum model agent aktif dipindahkan ke Pro agar anggaran token baru dipakai.
 
-## Mode uji Ailene
+## Pelanggan baru
 
-`AILENE_AI_TEST_MODE` aktif secara default dan hanya berlaku untuk tenant dengan slug tepat `ailene`. Saat `true`, conversation baru dibuat dalam mode `human`. Pengguna dapat mengubah mode secara manual ke `ai` untuk menguji balasan otomatis. Chat inbound berikutnya mempertahankan mode yang sudah tersimpan; test mode tidak memblokir worker, pengiriman balasan, atau perubahan pipeline pada conversation mode `ai`. Agent aktif, status tenant, kontak internal, jendela layanan WhatsApp, dan guard job tetap diperiksa seperti biasa.
+Saat sebuah nomor pertama kali chat, mode percakapannya ditentukan sekali dari `tenants.new_chat_mode`:
 
-Saat `AILENE_AI_TEST_MODE=false`, conversation baru memakai aturan normal: mode `ai` jika tenant memiliki agent aktif. Perubahan konfigurasi tidak mengubah mode conversation lama. Tidak ada konfigurasi nomor uji atau perubahan perilaku tenant lain.
+| `new_chat_mode` | Ada agent aktif | Mode awal |
+|---|---|---|
+| `ai` | ya | `ai`, agent langsung membalas |
+| `ai` | tidak | `human` |
+| `human` | ya atau tidak | `human`, staf membalas |
 
-Terapkan konfigurasi ke seluruh instance webhook dan worker lalu restart. Menyimpan konfigurasi lokal tidak memperbarui environment Railway.
+Nilai awal tenant baru `human`. Kolom ini diubah dari halaman AI Agents atau [`POST /api/v1/tenants/update`](../api/tenant.md), berlaku tanpa restart, dan tidak mengubah percakapan lama. Pada tenant `human`, agent dapat diuji dengan mengubah mode satu percakapan menjadi `ai`; chat masuk berikutnya mempertahankan mode itu.
 
-Tes mode uji memakai `INCREDIUM_TEST_DATABASE_URL` menuju database localhost sementara yang sudah dipasang dari DDL referensi, dengan ekstensi `pg_trgm`, fungsi `nanoid()`, dan role Supabase yang diperlukan. Semua data sintetis dibatalkan melalui rollback; tes menolak hostname nonlokal dan dilewati bila variabel belum diisi. Jalankan bersama suite melalui `uv run python -m unittest discover -s tests`. Tes tidak memanggil Meta, provider LLM, atau API pipeline eksternal.
+Setelah percakapan dibuat, mode berubah menjadi `human` saat staf membalas dari WhatsApp Business atau agent memilih `transfer`, dan menjadi `ai` hanya lewat perubahan manual. Agent aktif, status tenant, kontak internal, jendela layanan WhatsApp, dan guard job tetap diperiksa sebelum setiap balasan.
+
+Tes database memakai `INCREDIUM_TEST_DATABASE_URL` menuju database localhost sementara yang sudah dipasang dari DDL referensi, dengan ekstensi `pg_trgm`, fungsi `nanoid()`, dan role Supabase yang diperlukan. Semua data sintetis dibatalkan melalui rollback; tes menolak hostname nonlokal dan dilewati bila variabel belum diisi. Jalankan bersama suite melalui `uv run python -m unittest discover -s tests`. Tes tidak memanggil Meta, provider LLM, atau API pipeline eksternal.
 
 ## Pipeline Ailene
 

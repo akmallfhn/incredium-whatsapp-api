@@ -43,6 +43,7 @@ Membuat tenant aktif dan memberikan akses ke pengguna yang membuatnya dalam satu
     "status": "active",
     "active_agent_id": null,
     "is_honcho_enabled": false,
+    "new_chat_mode": "human",
     "created_at": "2026-10-13T09:00:00+00:00",
     "updated_at": "2026-10-13T09:00:00+00:00"
   }
@@ -79,7 +80,8 @@ Memperbarui satu atau beberapa informasi tenant yang dapat diakses pengguna.
   "name": "TRC Creative",
   "image_url": null,
   "legal_name": "PT TRC Creative Indonesia",
-  "is_honcho_enabled": false
+  "is_honcho_enabled": false,
+  "new_chat_mode": "human"
 }
 ```
 
@@ -90,6 +92,7 @@ Memperbarui satu atau beberapa informasi tenant yang dapat diakses pengguna.
 | `image_url` | URL HTTP/HTTPS atau `null` | no |
 | `legal_name` | string, maksimal 255 karakter setelah trim, atau `null` | no |
 | `is_honcho_enabled` | boolean; hanya peran `Administrator` atau `Super Admin` | no |
+| `new_chat_mode` | `ai` atau `human`; hanya peran `Administrator` atau `Super Admin` | no |
 
 **Response** — `200 OK`
 
@@ -108,6 +111,7 @@ Memperbarui satu atau beberapa informasi tenant yang dapat diakses pengguna.
     "status": "active",
     "active_agent_id": null,
     "is_honcho_enabled": false,
+    "new_chat_mode": "human",
     "created_at": "2026-10-13T09:00:00+00:00",
     "updated_at": "2026-10-13T09:10:00+00:00"
   }
@@ -118,6 +122,8 @@ Field yang tidak dikirim tetap seperti sebelumnya. Kirim `null` untuk menghapus 
 
 `is_honcho_enabled` menyalakan ingatan pelanggan. Setelah `true`, percakapan yang menerima chat masuk baru dikirim ke Honcho beserta riwayatnya, lalu balasan AI memakai ingatannya. `false` menghentikan keduanya tanpa menghapus data yang sudah tersimpan di Honcho; lihat [Ingatan pelanggan](../agents/memory.md).
 
+`new_chat_mode` menentukan siapa yang menangani pelanggan yang baru pertama kali chat. `human` menyerahkannya ke staf. `ai` membuat agent langsung membalas, dan hanya dapat dipilih bila tenant punya agent aktif. Jika agent itu kemudian dimatikan, percakapan baru mulai sebagai `human` sampai ada agent aktif lagi. Nilai awal tenant baru `human`, dan perubahannya tidak menyentuh percakapan yang sudah ada.
+
 **Errors**
 
 | Code | Status | Message | When |
@@ -127,12 +133,14 @@ Field yang tidak dikirim tetap seperti sebelumnya. Kirim `null` untuk menghapus 
 | 400 | `BAD_REQUEST` | `at least one field is required` | hanya `id` yang dikirim |
 | 400 | `BAD_REQUEST` | `name is required` | `name` dikirim sebagai `null`, kosong, atau hanya spasi |
 | 400 | `BAD_REQUEST` | `is_honcho_enabled cannot be null` | `is_honcho_enabled` dikirim sebagai `null` |
+| 400 | `BAD_REQUEST` | `new_chat_mode cannot be null` | `new_chat_mode` dikirim sebagai `null` |
 | 400 | `BAD_REQUEST` | `name exceeds 255 characters` | nama terlalu panjang |
 | 400 | `BAD_REQUEST` | `legal_name exceeds 255 characters` | nama legal terlalu panjang |
 | 401 | `UNAUTHORIZED` | `missing or invalid authorization header` | JWT hilang, tidak sah, kedaluwarsa, dicabut, atau pengguna nonaktif |
 | 403 | `FORBIDDEN` | `tenant access denied` | pengguna tidak punya akses ke tenant ini atau tenant nonaktif |
-| 403 | `FORBIDDEN` | `honcho management denied` | peran pengguna tidak boleh mengubah `is_honcho_enabled` |
+| 403 | `FORBIDDEN` | `automation management denied` | peran pengguna tidak boleh mengubah `is_honcho_enabled` atau `new_chat_mode` |
 | 404 | `NOT_FOUND` | `tenant not found` | tenant yang dapat diakses tidak ditemukan |
+| 409 | `CONFLICT` | `tenant has no active agent` | `new_chat_mode` diubah ke `ai` saat tenant belum punya agent aktif |
 | 409 | `CONFLICT` | `honcho is not configured` | `is_honcho_enabled` dinyalakan saat `HONCHO_API_KEY` server kosong |
 | 500 | `INTERNAL_SERVER_ERROR` | `an unexpected error occurred` | konfigurasi autentikasi atau database bermasalah |
 
@@ -173,6 +181,7 @@ Mengembalikan detail satu tenant dan status setiap koneksi WhatsApp-nya menurut 
     "status": "active",
     "active_agent_id": null,
     "is_honcho_enabled": false,
+    "new_chat_mode": "human",
     "connections": [
       {
         "id": "NcejwmWLTX1N3_uyJWDZ5",

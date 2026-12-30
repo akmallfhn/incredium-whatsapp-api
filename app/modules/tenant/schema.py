@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, HttpUrl
 
 
@@ -17,6 +19,7 @@ class TenantUpdateRequest(BaseModel):
     image_url: HttpUrl | None = None
     legal_name: str | None = None
     is_honcho_enabled: bool | None = None
+    new_chat_mode: Literal["ai", "human"] | None = None
 
 
 class TenantConnectionSubscribeRequest(BaseModel):

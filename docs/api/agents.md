@@ -65,11 +65,15 @@ Mengembalikan agent milik tenant, termasuk penanda agent yang sedang dipilih.
       "total_data": 1,
       "total_page": 1,
       "current_page": 1,
-      "page_size": 20
+      "page_size": 20,
+      "has_active_agent": true,
+      "new_chat_mode": "human"
     }
   }
 }
 ```
+
+`metapaging.has_active_agent` bernilai `true` bila tenant punya agent aktif. `metapaging.new_chat_mode` adalah penangan awal pelanggan baru (`ai` atau `human`) dan diubah lewat [`POST /api/v1/tenants/update`](tenant.md).
 
 **Errors**
 

@@ -28,6 +28,8 @@ from app.shared.response import ApiError
 
 PHONE_STATUS_CONNECTED = "CONNECTED"
 SUBSCRIPTION_ROLES = {"Super Admin", "Administrator"}
+PROFILE_FIELDS = {"name", "image_url", "legal_name"}
+AUTOMATION_FIELDS = {"is_honcho_enabled", "new_chat_mode"}
 
 
 def _required_name(value: str) -> str:
@@ -61,6 +63,7 @@ def _tenant_payload(tenant: Tenant) -> dict[str, Any]:
         "status": tenant.status,
         "active_agent_id": tenant.active_agent_id,
         "is_honcho_enabled": tenant.is_honcho_enabled,
+        "new_chat_mode": tenant.new_chat_mode,
         "created_at": tenant.created_at.isoformat(),
         "updated_at": tenant.updated_at.isoformat(),
     }
@@ -108,13 +111,11 @@ class TenantService:
             raise ApiError(400, "id is required")
         if not any(tenant["id"] == req.id for tenant in user["tenants"]):
             raise ApiError(403, "tenant access denied")
-        if not req.model_fields_set.intersection(
-            {"name", "image_url", "legal_name", "is_honcho_enabled"}
-        ):
+        if not req.model_fields_set & (PROFILE_FIELDS | AUTOMATION_FIELDS):
             raise ApiError(400, "at least one field is required")
-        # Menyalakannya mengirim chat pelanggan ke pihak ketiga, jadi hanya untuk pengelola.
-        if "is_honcho_enabled" in req.model_fields_set and user["role"] not in SUBSCRIPTION_ROLES:
-            raise ApiError(403, "honcho management denied")
+        # Mengubah siapa yang membalas dan ke mana chat dikirim, jadi hanya untuk pengelola.
+        if req.model_fields_set & AUTOMATION_FIELDS and user["role"] not in SUBSCRIPTION_ROLES:
+            raise ApiError(403, "automation management denied")
         tenant = await self._tenants.find_by_id(req.id)
         if tenant is None:
             raise ApiError(404, "tenant not found")
@@ -133,6 +134,12 @@ class TenantService:
             if req.is_honcho_enabled and not settings.honcho_api_key:
                 raise ApiError(409, "honcho is not configured")
             tenant.is_honcho_enabled = req.is_honcho_enabled
+        if "new_chat_mode" in req.model_fields_set:
+            if req.new_chat_mode is None:
+                raise ApiError(400, "new_chat_mode cannot be null")
+            if req.new_chat_mode == "ai" and tenant.active_agent_id is None:
+                raise ApiError(409, "tenant has no active agent")
+            tenant.new_chat_mode = req.new_chat_mode
         await self._session.commit()
         await self._session.refresh(tenant)
         return _tenant_payload(tenant)
@@ -160,6 +167,7 @@ class TenantService:
             "status": tenant.status,
             "active_agent_id": tenant.active_agent_id,
             "is_honcho_enabled": tenant.is_honcho_enabled,
+            "new_chat_mode": tenant.new_chat_mode,
             "connections": list(connections),
         }
 

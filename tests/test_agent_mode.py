@@ -8,7 +8,6 @@ from urllib.parse import urlsplit
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.core.config import Settings, settings
 from app.db.session import normalize_database_url
 from app.modules.agents.whatsapp_reply.repository import AgentReplyRepository, ClaimedReply
 from app.modules.agents.whatsapp_reply.service import AgentReplyWorker
@@ -18,14 +17,8 @@ TEST_PHONE = "6281234567890"
 OTHER_PHONE = "6281234567891"
 
 
-class TestModeConfigTest(unittest.TestCase):
-    def test_test_mode_is_enabled_by_default(self) -> None:
-        config = Settings(_env_file=None)
-        self.assertTrue(config.ailene_ai_test_mode)
-
-
-class TestModeWorkerTest(unittest.IsolatedAsyncioTestCase):
-    async def test_test_mode_honors_manually_selected_conversation_mode(self) -> None:
+class ConversationModeWorkerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_worker_only_replies_to_conversations_in_ai_mode(self) -> None:
         for mode in ("ai", "human"):
             with self.subTest(mode=mode):
                 config = {"agent_id": "agent-a"}
@@ -53,7 +46,6 @@ class TestModeWorkerTest(unittest.IsolatedAsyncioTestCase):
                     yield SimpleNamespace()
 
                 with (
-                    patch.object(settings, "ailene_ai_test_mode", True),
                     patch("app.modules.agents.whatsapp_reply.service.session_scope", session_scope),
                     patch(
                         "app.modules.agents.whatsapp_reply.service.AgentReplyRepository",
@@ -86,7 +78,7 @@ class TestModeWorkerTest(unittest.IsolatedAsyncioTestCase):
                     cache.set_ai_mode.assert_not_awaited()
 
 
-class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
+class NewChatModePostgresTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         database_url = os.getenv("INCREDIUM_TEST_DATABASE_URL", "")
         if not database_url:
@@ -102,10 +94,10 @@ class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(transaction.rollback)
         self.session = AsyncSession(bind=self.connection, expire_on_commit=False)
         self.addAsyncCleanup(self.session.close)
-        self.enterContext(patch.object(settings, "ailene_ai_test_mode", True))
         for statement in (
-            "INSERT INTO tenants(id,name,slug) VALUES ('pilot-ailene','Pilot Ailene','ailene'),"
-            "('pilot-other','Pilot Other','pilot-other')",
+            "INSERT INTO tenants(id,name,slug) VALUES ('pilot-ailene','Pilot Ailene','ailene')",
+            "INSERT INTO tenants(id,name,slug,new_chat_mode) "
+            "VALUES ('pilot-other','Pilot Other','pilot-other','ai')",
             "INSERT INTO agents(id,tenant_id,name,system_prompt,transfer_conditions) VALUES"
             "('pilot-agent-000000001','pilot-ailene','Pilot','Prompt','Transfer'),"
             "('other-agent-000000001','pilot-other','Other','Prompt','Transfer')",
@@ -156,14 +148,24 @@ class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
         )
         return ClaimedReply(conv_id, 1, chat_id)
 
-    async def test_test_mode_starts_all_ailene_contacts_as_human(self) -> None:
+    async def test_new_contacts_follow_tenant_setting_and_default_to_human(self) -> None:
         for phone in (TEST_PHONE, OTHER_PHONE):
             conv = await self.conversation(phone)
             self.assertEqual(await self.mode(conv.id), "human")
         other = await self.conversation(OTHER_PHONE, other_tenant=True)
         self.assertEqual(await self.mode(other.id), "ai")
 
+    async def set_new_chat_mode(self, mode: str) -> None:
+        await self.session.execute(
+            text(
+                "UPDATE tenants SET new_chat_mode=CAST(:mode AS wa_mode_enum) "
+                "WHERE id='pilot-ailene'"
+            ),
+            {"mode": mode},
+        )
+
     async def test_no_agent_and_existing_human_stay_human(self) -> None:
+        await self.set_new_chat_mode("ai")
         await self.session.execute(
             text("UPDATE tenants SET active_agent_id=NULL WHERE id='pilot-ailene'")
         )
@@ -177,7 +179,7 @@ class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
         await self.conversation(TEST_PHONE)
         self.assertEqual(await self.mode(conv.id), "human")
 
-    async def test_manual_ai_persists_and_allows_send_and_pipeline_in_test_mode(self) -> None:
+    async def test_manual_ai_persists_when_new_chats_go_to_staff(self) -> None:
         conv = await self.conversation(TEST_PHONE)
         repo = AgentReplyRepository(self.session)
         credentials = {"agent_id": "pilot-agent-000000001", "version": 1}
@@ -197,9 +199,9 @@ class TestModePostgresTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(await repo.guard_send_locked(job, **credentials))
 
-    async def test_disabling_test_mode_restores_normal_new_conversation_rules(self) -> None:
+    async def test_switching_to_ai_only_affects_new_contacts(self) -> None:
         existing = await self.conversation(TEST_PHONE)
-        settings.ailene_ai_test_mode = False
+        await self.set_new_chat_mode("ai")
         conv = await self.conversation(OTHER_PHONE)
         self.assertEqual(await self.mode(conv.id), "ai")
         await self.conversation(TEST_PHONE)

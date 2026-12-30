@@ -3,7 +3,6 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from app.core.config import settings
 from app.modules.whatsapp.schema import ConversationListRequest
 from app.modules.whatsapp.service import (
     AILENE_SDR_OPENING_MESSAGE,
@@ -155,13 +154,10 @@ class WhatsAppStaffEchoTest(unittest.IsolatedAsyncioTestCase):
                 replies.enqueue.assert_not_awaited()
 
 
-class WhatsAppInboundTestModeTest(unittest.IsolatedAsyncioTestCase):
+class WhatsAppInboundModeTest(unittest.IsolatedAsyncioTestCase):
     async def test_inbound_preserves_selected_mode_and_only_enqueues_new_messages(self) -> None:
-        for test_mode, inserted in ((True, True), (False, True), (True, False)):
-            with (
-                self.subTest(test_mode=test_mode, inserted=inserted),
-                patch.object(settings, "ailene_ai_test_mode", test_mode),
-            ):
+        for inserted in (True, False):
+            with self.subTest(inserted=inserted):
                 conversations = SimpleNamespace(
                     find_or_create=AsyncMock(return_value=SimpleNamespace(id="conv-a")),
                     set_human_mode=AsyncMock(),

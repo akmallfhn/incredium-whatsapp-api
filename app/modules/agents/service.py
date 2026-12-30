@@ -109,7 +109,11 @@ class AgentService:
         )
         return {
             "list": [_agent_payload(agent, model, tenant.active_agent_id) for agent, model in rows],
-            "metapaging": pagination.meta(total, page, size),
+            "metapaging": {
+                **pagination.meta(total, page, size),
+                "has_active_agent": tenant.active_agent_id is not None,
+                "new_chat_mode": tenant.new_chat_mode,
+            },
         }
 
     async def details(self, req: AgentDetailsRequest, token: str) -> dict[str, Any]:

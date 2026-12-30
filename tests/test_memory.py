@@ -47,8 +47,8 @@ async def fake_session_scope():
     yield SimpleNamespace(commit=AsyncMock())
 
 
-class HonchoSwitchTest(unittest.IsolatedAsyncioTestCase):
-    async def update(self, value, *, role="Administrator", key="key"):
+class AutomationSettingsTest(unittest.IsolatedAsyncioTestCase):
+    async def update(self, *, role="Administrator", key="key", agent="agent-a", **changes):
         self.enterContext(patch.object(settings, "honcho_api_key", key))
         tenant = SimpleNamespace(
             id="tenant-a",
@@ -57,8 +57,9 @@ class HonchoSwitchTest(unittest.IsolatedAsyncioTestCase):
             image_url=None,
             legal_name=None,
             status="active",
-            active_agent_id=None,
+            active_agent_id=agent,
             is_honcho_enabled=False,
+            new_chat_mode="human",
             created_at=SENT_AT,
             updated_at=SENT_AT,
         )
@@ -72,24 +73,36 @@ class HonchoSwitchTest(unittest.IsolatedAsyncioTestCase):
             connections=SimpleNamespace(),
             graph=SimpleNamespace(),
         )
-        request = TenantUpdateRequest(id="tenant-a", is_honcho_enabled=value)
+        request = TenantUpdateRequest(id="tenant-a", **changes)
         return await service.update(request, "token")
 
     async def test_manager_can_toggle_honcho(self) -> None:
-        self.assertTrue((await self.update(True))["is_honcho_enabled"])
-        self.assertFalse((await self.update(False))["is_honcho_enabled"])
+        self.assertTrue((await self.update(is_honcho_enabled=True))["is_honcho_enabled"])
+        self.assertFalse((await self.update(is_honcho_enabled=False))["is_honcho_enabled"])
 
     async def test_missing_key_blocks_turning_on_but_not_off(self) -> None:
         with self.assertRaises(ApiError) as caught:
-            await self.update(True, key="")
+            await self.update(is_honcho_enabled=True, key="")
         self.assertEqual(caught.exception.code, 409)
-        self.assertFalse((await self.update(False, key=""))["is_honcho_enabled"])
+        self.assertFalse((await self.update(is_honcho_enabled=False, key=""))["is_honcho_enabled"])
 
     async def test_member_and_null_are_rejected(self) -> None:
-        for value, role, code in ((True, "Member", 403), (None, "Administrator", 400)):
-            with self.subTest(role=role), self.assertRaises(ApiError) as caught:
-                await self.update(value, role=role)
-            self.assertEqual(caught.exception.code, code)
+        for field, value in (("is_honcho_enabled", True), ("new_chat_mode", "ai")):
+            for sent, role, code in ((value, "Member", 403), (None, "Administrator", 400)):
+                with self.subTest(field=field, role=role), self.assertRaises(ApiError) as caught:
+                    await self.update(role=role, **{field: sent})
+                self.assertEqual(caught.exception.code, code)
+
+    async def test_ai_needs_an_active_agent(self) -> None:
+        with self.assertRaises(ApiError) as caught:
+            await self.update(new_chat_mode="ai", agent=None)
+        self.assertEqual(caught.exception.code, 409)
+        result = await self.update(new_chat_mode="human", agent=None)
+        self.assertEqual(result["new_chat_mode"], "human")
+
+    async def test_manager_chooses_who_answers_new_customers(self) -> None:
+        self.assertEqual((await self.update(new_chat_mode="ai"))["new_chat_mode"], "ai")
+        self.assertEqual((await self.update(new_chat_mode="human"))["new_chat_mode"], "human")
 
 
 class MemorySyncWorkerTest(unittest.IsolatedAsyncioTestCase):

@@ -7,7 +7,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.core.config import settings
 from app.modules.tenant.entity import STATUS_ACTIVE, Tenant
 from app.modules.whatsapp.entity import (
     CHAT_STATUS_DELIVERED,
@@ -218,12 +217,12 @@ class WaConversationRepository:
             .limit(1)
             .scalar_subquery()
         )
-        has_agent = (
+        starts_with_ai = (
             select(Tenant.id)
             .where(
                 Tenant.id == tenant_id,
                 Tenant.active_agent_id.is_not(None),
-                or_(Tenant.slug.is_distinct_from("ailene"), not settings.ailene_ai_test_mode),
+                Tenant.new_chat_mode == MODE_AI,
             )
             .exists()
         )
@@ -232,7 +231,7 @@ class WaConversationRepository:
             .values(
                 conv_id=conv_id,
                 stage_id=first_stage,
-                mode=cast(case((has_agent, MODE_AI), else_=MODE_HUMAN), MODE_ENUM),
+                mode=cast(case((starts_with_ai, MODE_AI), else_=MODE_HUMAN), MODE_ENUM),
             )
             .on_conflict_do_nothing(index_elements=[WaLead.conv_id])
         )
