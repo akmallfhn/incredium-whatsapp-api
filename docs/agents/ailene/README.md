@@ -24,7 +24,7 @@ Halaman Sprint saat ini menjadi rujukan untuk durasi 10 minggu; salinan home lam
 
 Masa uji memakai [`tenants.new_chat_mode`](../README.md#pelanggan-baru) bernilai `human`: conversation baru ditangani staf sampai modenya diubah manual ke `ai`, dan chat masuk berikutnya mempertahankan mode tersebut. Ubah ke `ai` bila agent sudah siap membalas semua pelanggan baru.
 
-Worker mengirim paling banyak 6.000 karakter knowledge gabungan (termasuk judul). Pertahankan paket ini di bawah batas itu atau ubah strategi pengambilan konteks sebelum menambah sumber. Prompt, personality, dan kondisi transfer dikirim terpisah dari knowledge. Worker dapat mengirim paling banyak dua gelembung WhatsApp per giliran: jawaban dulu, pertanyaan lanjutan di gelembung berikutnya.
+Worker mengirim paling banyak 64.000 karakter knowledge gabungan (termasuk judul). Pertahankan paket ini di bawah batas itu atau ubah strategi pengambilan konteks sebelum menambah sumber. Prompt, personality, dan kondisi transfer dikirim terpisah dari knowledge. Worker dapat mengirim paling banyak dua gelembung WhatsApp per giliran: jawaban dulu, pertanyaan lanjutan di gelembung berikutnya.
 
 Agent menghasilkan `reply`, `transfer`, atau `skip`, serta field opsional `pipeline_stage` dan `pipeline_reason` bila [integrasi pipeline](../README.md#pipeline-ailene) dikonfigurasi dan conversation sudah terhubung. Stage SDR berikutnya dipilih dari katalog API Go; alasan perubahan tersimpan di riwayat pipeline. `qualified` berarti kebutuhan bisnis relevan dan kesediaan quick call, tanpa syarat budget/paket. Preferensi jadwal belum berarti `meeting_booked`, dan worker tetap tidak memiliki tool kalender, booking, undangan, atau reminder. Cabang transfer mengubah mode ke human. Untuk jadwal lengkap, worker dapat mengirim ringkasan meeting sebelum mode menjadi human. Transfer tidak membuat tugas atau notifikasi staf, tetapi dapat didahului kemajuan pipeline. Field `reason` aksi percakapan tetap tidak dipersist; `pipeline_reason` khusus audit perubahan stage. Penghapusan data dan konfirmasi jadwal tetap tugas manusia.
 
@@ -51,3 +51,9 @@ Balasan memakai baris baru, tanpa em dash, dan tidak menanyakan zona waktu bila 
 Balasan tidak wajib dibuka dengan Halo. Jika nama sudah diketahui, agent memanggil Pak atau Bu diikuti nama depan dan memperkirakan sapaan dari nama itu. Worker meneruskan nama profil WhatsApp dan `wa_leads.brand_name` ke konteks. Sebelum ajakan meeting, agent menggali nama perusahaan dan kasus yang dialami, lalu berhenti menggali setelah konteks itu cukup. Perubahan harness nama dan perusahaan baru aktif setelah kode worker di-deploy.
 
 Jika tanggal dan jam sudah jelas, agent mengirim ringkasan `Pertemuan Meeting` berisi hari/tanggal, waktu, platform Google Meet, dan pembahasan, lalu penutup sampai ketemu. Setiap transfer, termasuk tenant lain, diawali chat ke pelanggan. Jika model tidak mengisi pesan transfer, worker mengirim kalimat bahwa percakapan dialihkan ke staf lain. Pengiriman ini baru aktif setelah kode worker di-deploy.
+
+Jika pelanggan membahas budget, agent langsung transfer ke human. Pesan handover menyebut bahwa pembahasan budget dan sejenisnya akan dilanjutkan staf lain.
+
+## Knowledge lebih lengkap 30 Desember 2026
+
+Batas worker dinaikkan ke 64.000 karakter. Knowledge B2B ditambah FAQ publik dari biz.ailene.id dan halaman governance, termasuk minimum 15 peserta, format program, tools, dan keamanan data. Harga tetap tidak disebut; pembahasan budget tetap dialihkan.

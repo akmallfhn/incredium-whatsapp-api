@@ -25,6 +25,7 @@ MAX_ATTEMPTS = 5
 BATCH_SIZE = 10
 MAX_TEXT_LENGTH = 4096
 MAX_REPLY_BUBBLES = 2
+MAX_KNOWLEDGE_CHARS = 64000
 CUSTOMER_WINDOW = timedelta(hours=24)
 
 
@@ -255,7 +256,9 @@ class AgentReplyWorker:
             )
             transcript = _format_transcript(chats)
             sources = await AgentRepository(session).active_sources(config["agent_id"])
-            knowledge = "\n\n".join(f"{row.title}: {row.content}" for row in sources)[:6000]
+            knowledge = "\n\n".join(f"{row.title}: {row.content}" for row in sources)[
+                :MAX_KNOWLEDGE_CHARS
+            ]
             lead = await session.get(WaLead, job.conv_id)
             company_name = (lead.brand_name or "").strip() if lead is not None else ""
             return conv, config, transcript, knowledge, connection, company_name

@@ -9,7 +9,7 @@ Agent automation Incredium berjalan di pekerja terpisah dari respons webhook Met
 
 SDR Ailene mengirim pesan pembuka dari WhatsApp Business. Echo untuk draf pembuka Ailene yang sama dengan `AILENE_SDR_OPENING_MESSAGE` mempertahankan mode percakapan sehingga lead baru pada mode AI bisa dibalas setelah pesan inbound. Untuk echo staff lainnya, perilaku alih kendali ke mode human tetap berlaku.
 
-Prompt, personality, kondisi transfer, sumber konteks, dan batas operasi Ailene tersedia di [konfigurasi Ailene](ailene/README.md). Pemasangan konfigurasi tidak otomatis mengaktifkan agent.
+Prompt, personality, kondisi transfer, sumber konteks, dan batas operasi Ailene for Business tersedia di [konfigurasi Ailene](ailene/README.md). CS perorangan ada di [konfigurasi Ailene B2C](ailene-b2c/README.md). Pemasangan konfigurasi tidak otomatis mengaktifkan agent.
 
 ## Aturan bersama
 
