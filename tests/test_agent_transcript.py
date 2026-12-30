@@ -10,6 +10,7 @@ from app.modules.agents.whatsapp_reply.service import (
     AgentReplyWorker,
     _format_transcript,
     _reply_bodies,
+    _transfer_bodies,
 )
 
 
@@ -49,6 +50,15 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_reply_bodies(split), ["Halo, Pak/Bu.", "Kapan waktu yang nyaman?"])
         fallback = ReplyDecision(action="reply", message="Halo!")
         self.assertEqual(_reply_bodies(fallback), ["Halo!"])
+        silent = ReplyDecision(action="transfer", reason="Jadwal lengkap.")
+        self.assertEqual(
+            _transfer_bodies(silent, SimpleNamespace(full_name="Akmal Luthfiansyah")),
+            ["Baik, Akmal. Saya alihkan ke staf lain untuk membantu lebih lanjut."],
+        )
+        self.assertEqual(
+            _transfer_bodies(silent, SimpleNamespace(full_name="")),
+            ["Baik. Saya alihkan ke staf lain untuk membantu lebih lanjut."],
+        )
 
     async def test_graph_includes_current_time_and_recency_instruction(self) -> None:
         decision = ReplyDecision(action="reply", message="Halo!", reason="Sapaan baru.")
@@ -90,7 +100,7 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
         )
         worker._load = AsyncMock(
             return_value=(
-                SimpleNamespace(tenant_id="tenant-a", full_name="Budi"),
+                SimpleNamespace(tenant_id="tenant-a", full_name="Budi", phone_number="62811"),
                 {
                     "agent_id": "agent-a",
                     "version": 1,
@@ -102,7 +112,11 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
                 },
                 "[2026-12-18 16:01 WIB] Pelanggan: minta manusia",
                 "Knowledge",
-                SimpleNamespace(access_token="token", tenant_slug="ailene"),
+                SimpleNamespace(
+                    access_token="token",
+                    tenant_slug="ailene",
+                    phone_number_id="phone-a",
+                ),
                 "PT Contoh",
             )
         )
@@ -117,9 +131,15 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
             )
         )
         repo = SimpleNamespace(
+            guard_processing_locked=AsyncMock(return_value=True),
             transfer=AsyncMock(return_value=True),
             finish=AsyncMock(),
             requeue=AsyncMock(),
+        )
+        worker._messages = SimpleNamespace(send_text=AsyncMock(return_value="wamid-handoff"))
+        chats = SimpleNamespace(
+            last_inbound_at=AsyncMock(return_value=datetime.now(timezone.utc)),
+            upsert_message=AsyncMock(),
         )
 
         @asynccontextmanager
@@ -131,6 +151,7 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
             patch(
                 "app.modules.agents.whatsapp_reply.service.AgentReplyRepository", return_value=repo
             ),
+            patch("app.modules.agents.whatsapp_reply.service.WaChatRepository", return_value=chats),
             self.assertLogs("app.modules.agents.whatsapp_reply.service", level="INFO") as logs,
         ):
             await worker._process(ClaimedReply("conv-a", 1, "chat-a"))
@@ -216,3 +237,82 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(chats.upsert_message.await_count, 2)
         repo.finish.assert_awaited()
+
+    async def test_worker_sends_schedule_summary_before_transfer(self) -> None:
+        sender = SimpleNamespace(send_text=AsyncMock(side_effect=["wamid-1", "wamid-2"]))
+        cache = SimpleNamespace(delete_agent=AsyncMock(), delete_mode=AsyncMock())
+        worker = AgentReplyWorker(
+            messages=sender,
+            cache=cache,
+            pipelines=SimpleNamespace(enabled=False),
+            memory=SimpleNamespace(recall=AsyncMock(return_value="")),
+        )
+        worker._load = AsyncMock(
+            return_value=(
+                SimpleNamespace(tenant_id="tenant-a", phone_number="62811", full_name="Budi"),
+                {
+                    "agent_id": "agent-a",
+                    "version": 1,
+                    "provider": "test",
+                    "api_model": "test",
+                    "name": "AI",
+                    "system_prompt": "Prompt",
+                    "transfer_conditions": "Transfer",
+                },
+                "Pelanggan: Senin 5 Januari jam 10 ya",
+                "Knowledge",
+                SimpleNamespace(
+                    access_token="token",
+                    tenant_slug="ailene",
+                    phone_number_id="phone-a",
+                ),
+                "PT Contoh",
+            )
+        )
+        summary = (
+            "Pertemuan Meeting [Ailene x Pak Budi]\n"
+            "Hari, Tanggal: Senin, 5 Januari 2026\n"
+            "Waktu: 10.00 WIB\n"
+            "Platform: Google Meet\n"
+            "Pembahasan: training marketing"
+        )
+        worker._graph = SimpleNamespace(
+            ainvoke=AsyncMock(
+                return_value={
+                    "decision": ReplyDecision(
+                        action="transfer",
+                        message=summary,
+                        messages=[summary, "Baik, Pak Budi. Sampai ketemu di jadwal itu."],
+                        reason="Jadwal perlu konfirmasi staf.",
+                    )
+                }
+            )
+        )
+        repo = SimpleNamespace(
+            guard_processing_locked=AsyncMock(return_value=True),
+            transfer=AsyncMock(return_value=True),
+            finish=AsyncMock(),
+            requeue=AsyncMock(),
+            retry=AsyncMock(),
+        )
+        chats = SimpleNamespace(
+            last_inbound_at=AsyncMock(return_value=datetime.now(timezone.utc)),
+            upsert_message=AsyncMock(),
+        )
+
+        @asynccontextmanager
+        async def session_scope():
+            yield SimpleNamespace(commit=AsyncMock())
+
+        with (
+            patch("app.modules.agents.whatsapp_reply.service.session_scope", session_scope),
+            patch(
+                "app.modules.agents.whatsapp_reply.service.AgentReplyRepository", return_value=repo
+            ),
+            patch("app.modules.agents.whatsapp_reply.service.WaChatRepository", return_value=chats),
+        ):
+            await worker._process(ClaimedReply("conv-a", 1, "chat-a"))
+
+        self.assertEqual(sender.send_text.await_count, 2)
+        repo.transfer.assert_awaited_once()
+        cache.delete_mode.assert_awaited_once_with("conv-a")

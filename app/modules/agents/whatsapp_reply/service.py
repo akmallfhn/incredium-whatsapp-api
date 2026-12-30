@@ -63,6 +63,15 @@ def _reply_bodies(decision) -> list[str]:
     return bodies[:MAX_REPLY_BUBBLES]
 
 
+def _transfer_bodies(decision, conv) -> list[str]:
+    bodies = _reply_bodies(decision)
+    if bodies:
+        return bodies
+    name = (conv.full_name or "").strip().split()[0] if conv.full_name else ""
+    greeting = f"Baik, {name}." if name else "Baik."
+    return [f"{greeting} Saya alihkan ke staf lain untuk membantu lebih lanjut."]
+
+
 class AgentReplyWorker:
     def __init__(
         self,
@@ -163,6 +172,15 @@ class AgentReplyWorker:
                 await self._finish(job)
                 return
             if decision.action == "transfer":
+                bodies = _transfer_bodies(decision, conv)
+                if bodies and await self._window_open(job):
+                    sending = True
+                    send_result = await self._deliver(
+                        job, conv, config, connection, bodies, hold_processing=True
+                    )
+                    if send_result == "requeued":
+                        await self._cache.delete_agent(conv.tenant_id)
+                        return
                 async with session_scope() as session:
                     repo = AgentReplyRepository(session)
                     transferred = await repo.transfer(
@@ -182,60 +200,18 @@ class AgentReplyWorker:
             if not bodies:
                 await self._finish(job)
                 return
-            async with session_scope() as session:
-                repo = AgentReplyRepository(session)
-                last_inbound_at = await WaChatRepository(session).last_inbound_at(job.conv_id)
-                window_open = (
-                    last_inbound_at is not None
-                    and datetime.now(timezone.utc) - last_inbound_at < CUSTOMER_WINDOW
-                )
-                if not window_open:
-                    await repo.finish(job)
-                    await session.commit()
-                    return
-                started = window_open and await repo.start_sending(
-                    job, agent_id=config["agent_id"], version=config["version"]
-                )
-                if not started:
-                    await repo.requeue(job)
-                await session.commit()
-            if not started:
+            if not await self._window_open(job):
+                await self._finish(job)
+                return
+            sending = True
+            send_result = await self._deliver(
+                job, conv, config, connection, bodies, hold_processing=False
+            )
+            if send_result == "requeued":
+                sending = False
                 await self._cache.delete_agent(conv.tenant_id)
                 return
-            async with session_scope() as session:
-                repo = AgentReplyRepository(session)
-                if not await repo.guard_send_locked(
-                    job, agent_id=config["agent_id"], version=config["version"]
-                ):
-                    await repo.finish(job)
-                    await session.commit()
-                    return
-                sending = True
-                chats = WaChatRepository(session)
-                for index, body in enumerate(bodies):
-                    if index > 0 and not await repo.guard_send_locked(
-                        job, agent_id=config["agent_id"], version=config["version"]
-                    ):
-                        break
-                    wam_id = await self._messages.send_text(
-                        access_token=connection.access_token,
-                        phone_number_id=connection.phone_number_id,
-                        to=conv.phone_number,
-                        body=body,
-                    )
-                    await chats.upsert_message(
-                        conv_id=job.conv_id,
-                        wam_id=wam_id,
-                        direction=DIRECTION_OUTBOUND,
-                        sender_type=SENDER_TYPE_AGENT,
-                        msg_type="text",
-                        message=body,
-                        agent_id=config["agent_id"],
-                        sent_at=datetime.now(timezone.utc),
-                    )
-                    await session.commit()
-                await repo.finish(job)
-                await session.commit()
+            await self._finish(job)
         except Exception as exc:
             logger.exception("agent reply: gagal memproses conv_id=%s", job.conv_id)
             try:
@@ -283,6 +259,72 @@ class AgentReplyWorker:
             lead = await session.get(WaLead, job.conv_id)
             company_name = (lead.brand_name or "").strip() if lead is not None else ""
             return conv, config, transcript, knowledge, connection, company_name
+
+    async def _window_open(self, job: ClaimedReply) -> bool:
+        async with session_scope() as session:
+            last_inbound_at = await WaChatRepository(session).last_inbound_at(job.conv_id)
+            return (
+                last_inbound_at is not None
+                and datetime.now(timezone.utc) - last_inbound_at < CUSTOMER_WINDOW
+            )
+
+    async def _deliver(
+        self,
+        job: ClaimedReply,
+        conv,
+        config: dict,
+        connection,
+        bodies: list[str],
+        *,
+        hold_processing: bool,
+    ) -> str:
+        async with session_scope() as session:
+            repo = AgentReplyRepository(session)
+            if hold_processing:
+                allowed = await repo.guard_processing_locked(
+                    job, agent_id=config["agent_id"], version=config["version"]
+                )
+            else:
+                allowed = await repo.start_sending(
+                    job, agent_id=config["agent_id"], version=config["version"]
+                )
+            if not allowed:
+                await repo.requeue(job)
+                await session.commit()
+                return "requeued"
+            await session.commit()
+        async with session_scope() as session:
+            repo = AgentReplyRepository(session)
+            chats = WaChatRepository(session)
+            for body in bodies:
+                if hold_processing:
+                    allowed = await repo.guard_processing_locked(
+                        job, agent_id=config["agent_id"], version=config["version"]
+                    )
+                else:
+                    allowed = await repo.guard_send_locked(
+                        job, agent_id=config["agent_id"], version=config["version"]
+                    )
+                if not allowed:
+                    return "blocked"
+                wam_id = await self._messages.send_text(
+                    access_token=connection.access_token,
+                    phone_number_id=connection.phone_number_id,
+                    to=conv.phone_number,
+                    body=body,
+                )
+                await chats.upsert_message(
+                    conv_id=job.conv_id,
+                    wam_id=wam_id,
+                    direction=DIRECTION_OUTBOUND,
+                    sender_type=SENDER_TYPE_AGENT,
+                    msg_type="text",
+                    message=body,
+                    agent_id=config["agent_id"],
+                    sent_at=datetime.now(timezone.utc),
+                )
+                await session.commit()
+        return "sent"
 
     async def _finish(self, job: ClaimedReply) -> None:
         async with session_scope() as session:

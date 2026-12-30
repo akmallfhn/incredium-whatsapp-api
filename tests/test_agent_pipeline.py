@@ -1,6 +1,7 @@
 import json
 import unittest
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -134,14 +135,14 @@ class PipelineWorkerTest(unittest.IsolatedAsyncioTestCase):
         )
         cache = SimpleNamespace(delete_agent=AsyncMock(), delete_mode=AsyncMock())
         worker = AgentReplyWorker(
-            messages=SimpleNamespace(),
+            messages=SimpleNamespace(send_text=AsyncMock(return_value="wamid-handoff")),
             cache=cache,
             pipelines=pipelines,
             memory=SimpleNamespace(recall=AsyncMock(return_value="")),
         )
         worker._load = AsyncMock(
             return_value=(
-                SimpleNamespace(tenant_id="tenant-a", full_name="Budi"),
+                SimpleNamespace(tenant_id="tenant-a", full_name="Budi", phone_number="62811"),
                 {
                     "agent_id": "agent-a",
                     "version": 1,
@@ -153,7 +154,7 @@ class PipelineWorkerTest(unittest.IsolatedAsyncioTestCase):
                 },
                 "Pelanggan: Siap meeting.",
                 "Knowledge",
-                SimpleNamespace(access_token="token", tenant_slug=slug),
+                SimpleNamespace(access_token="token", tenant_slug=slug, phone_number_id="phone-a"),
                 "",
             )
         )
@@ -175,6 +176,10 @@ class PipelineWorkerTest(unittest.IsolatedAsyncioTestCase):
             finish=AsyncMock(),
             retry=AsyncMock(),
         )
+        chats = SimpleNamespace(
+            last_inbound_at=AsyncMock(return_value=datetime.now(timezone.utc)),
+            upsert_message=AsyncMock(),
+        )
         operations = Mock()
         operations.attach_mock(pipelines.update_stage, "update_stage")
         operations.attach_mock(repo.transfer, "transfer")
@@ -189,6 +194,7 @@ class PipelineWorkerTest(unittest.IsolatedAsyncioTestCase):
             patch(
                 "app.modules.agents.whatsapp_reply.service.AgentReplyRepository", return_value=repo
             ),
+            patch("app.modules.agents.whatsapp_reply.service.WaChatRepository", return_value=chats),
         ):
             await worker._process(ClaimedReply("conversation-a", 3, "inbound-a"))
         return pipelines, repo, operations

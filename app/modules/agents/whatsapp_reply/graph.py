@@ -67,6 +67,8 @@ async def _decide(state: ReplyState) -> ReplyState:
             "Kembalikan JSON valid dengan field action (reply, transfer, atau skip), "
             "message, messages, dan reason. Untuk reply, isi messages dengan satu atau dua "
             "teks WhatsApp dalam bahasa percakapan, dan isi message dengan gabungan teks itu. "
+            "Untuk transfer, isi messages dengan kalimat singkat bahwa percakapan dialihkan "
+            "ke staf lain, supaya pelanggan tahu. Jangan transfer tanpa pesan. "
             "Jangan menjawab hal yang tidak didukung pengetahuan yang tersedia. "
             "Evaluasi kondisi alihkan ke staf berdasarkan pesan terbaru pelanggan dan sesi aktif "
             "saat ini. Jika pemicu transfer hanya berasal dari riwayat lama (hari sebelumnya atau "

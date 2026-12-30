@@ -42,7 +42,7 @@ Saat sebuah nomor pertama kali chat, mode percakapannya ditentukan sekali dari `
 
 Nilai awal tenant baru `human`. Kolom ini diubah dari halaman AI Agents atau [`POST /api/v1/tenants/update`](../api/tenant.md), berlaku tanpa restart, dan tidak mengubah percakapan lama. Pada tenant `human`, agent dapat diuji dengan mengubah mode satu percakapan menjadi `ai`; chat masuk berikutnya mempertahankan mode itu.
 
-Setelah percakapan dibuat, mode berubah menjadi `human` saat staf membalas dari WhatsApp Business atau agent memilih `transfer`, dan menjadi `ai` hanya lewat perubahan manual. Agent aktif, status tenant, kontak internal, jendela layanan WhatsApp, dan guard job tetap diperiksa sebelum setiap balasan.
+Setelah percakapan dibuat, mode berubah menjadi `human` saat staf membalas dari WhatsApp Business atau agent memilih `transfer`, dan menjadi `ai` hanya lewat perubahan manual. Setiap transfer diawali chat ke pelanggan, minimal kalimat bahwa percakapan dialihkan ke staf lain. Agent aktif, status tenant, kontak internal, jendela layanan WhatsApp, dan guard job tetap diperiksa sebelum setiap balasan.
 
 Tes database memakai `INCREDIUM_TEST_DATABASE_URL` menuju database localhost sementara yang sudah dipasang dari DDL referensi, dengan ekstensi `pg_trgm`, fungsi `nanoid()`, dan role Supabase yang diperlukan. Semua data sintetis dibatalkan melalui rollback; tes menolak hostname nonlokal dan dilewati bila variabel belum diisi. Jalankan bersama suite melalui `uv run python -m unittest discover -s tests`. Tes tidak memanggil Meta, provider LLM, atau API pipeline eksternal.
 
