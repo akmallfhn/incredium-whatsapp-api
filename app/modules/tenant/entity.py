@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CHAR, String, Text, text
+from sqlalchemy import CHAR, Boolean, String, Text, text
 from sqlalchemy.dialects.postgresql import ENUM
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,6 +25,10 @@ class Tenant(Base):
     legal_name: Mapped[str | None] = mapped_column(String)
     status: Mapped[str] = mapped_column(STATUS_ENUM, server_default=text("'active'"))
     active_agent_id: Mapped[str | None] = mapped_column(CHAR(21))
+    # True mengirim chat tenant ke Honcho dan memakai ingatannya di balasan AI.
+    is_honcho_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("FALSE"))
+    # Diisi trigger database setiap kali Honcho dinyalakan.
+    honcho_enabled_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=text("CURRENT_TIMESTAMP"))
     updated_at: Mapped[datetime] = mapped_column(
         server_default=text("CURRENT_TIMESTAMP"), onupdate=text("CURRENT_TIMESTAMP")

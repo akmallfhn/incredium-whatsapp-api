@@ -129,15 +129,17 @@ CREATE TABLE users_access (
 -- Tenants
 
 CREATE TABLE tenants (
-  id               CHAR(21)     PRIMARY KEY  DEFAULT nanoid(),
-  name             VARCHAR      NOT NULL,
-  slug             VARCHAR      NOT NULL     UNIQUE,
-  image_url        TEXT             NULL,
-  legal_name       VARCHAR          NULL,
-  status           status_enum  NOT NULL     DEFAULT 'active',
-  active_agent_id  CHAR(21)         NULL,
-  created_at       TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP,
-  updated_at       TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP
+  id                 CHAR(21)     PRIMARY KEY  DEFAULT nanoid(),
+  name               VARCHAR      NOT NULL,
+  slug               VARCHAR      NOT NULL     UNIQUE,
+  image_url          TEXT             NULL,
+  legal_name         VARCHAR          NULL,
+  status             status_enum  NOT NULL     DEFAULT 'active',
+  active_agent_id    CHAR(21)         NULL,
+  is_honcho_enabled  BOOLEAN      NOT NULL     DEFAULT FALSE,
+  honcho_enabled_at  TIMESTAMPTZ      NULL,
+  created_at         TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  updated_at         TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Meta WhatsApp connections
@@ -311,6 +313,22 @@ CREATE TABLE agent_reply_jobs (
   CHECK (attempts >= 0)
 );
 
+-- Ingatan pelanggan (Honcho)
+
+CREATE TABLE memory_sync_chats (
+  chat_id     CHAR(21)      PRIMARY KEY,
+  conv_id     CHAR(21)      NOT NULL,
+  status      VARCHAR(16)   NOT NULL     DEFAULT 'processing',
+  attempts    SMALLINT      NOT NULL     DEFAULT 1,
+  due_at      TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  claimed_at  TIMESTAMPTZ       NULL,
+  error       TEXT              NULL,
+  created_at  TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  CHECK (status IN ('pending', 'processing', 'done', 'failed')),
+  CHECK (attempts >= 0)
+);
+
 -- Medical record 
 
 CREATE TABLE mr_patient_category (
@@ -416,6 +434,12 @@ ALTER TABLE agent_reply_jobs
   ADD FOREIGN KEY (conv_id)                REFERENCES wa_conversations (id),
   ADD FOREIGN KEY (latest_inbound_chat_id) REFERENCES wa_chats (id);
 
+-- Ingatan pelanggan (Honcho)
+
+ALTER TABLE memory_sync_chats
+  ADD FOREIGN KEY (chat_id) REFERENCES wa_chats (id) ON DELETE CASCADE,
+  ADD FOREIGN KEY (conv_id) REFERENCES wa_conversations (id) ON DELETE CASCADE;
+
 -------------
 -- Indexes --
 -------------
@@ -462,15 +486,21 @@ CREATE INDEX agent_reply_jobs_due_idx ON agent_reply_jobs (due_at) WHERE status 
 CREATE INDEX agent_reply_jobs_claimed_idx ON agent_reply_jobs (claimed_at) WHERE status = 'processing';
 CREATE INDEX wa_chats_agent_id_idx ON wa_chats (agent_id) WHERE agent_id IS NOT NULL;
 
+-- Ingatan pelanggan (Honcho)
+
+CREATE INDEX memory_sync_chats_conv_id_idx ON memory_sync_chats (conv_id);
+
 ALTER TABLE llm_provider ENABLE ROW LEVEL SECURITY;
 ALTER TABLE llm_models ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agent_knowledge_sources ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agent_reply_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE memory_sync_chats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mr_patient_category ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mr_patients ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON llm_provider, llm_models, agents, agent_knowledge_sources, agent_reply_jobs
+REVOKE ALL ON llm_provider, llm_models, agents, agent_knowledge_sources, agent_reply_jobs,
+  memory_sync_chats
   FROM anon, authenticated;
 
 REVOKE ALL ON SEQUENCE llm_provider_id_seq, llm_models_id_seq FROM anon, authenticated;
@@ -489,6 +519,16 @@ CREATE OR REPLACE FUNCTION update_updated_at()
   END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION set_honcho_enabled_at()
+  RETURNS TRIGGER AS $$
+  BEGIN
+    IF NEW.is_honcho_enabled AND (TG_OP = 'INSERT' OR NOT OLD.is_honcho_enabled) THEN
+      NEW.honcho_enabled_at := CURRENT_TIMESTAMP;
+    END IF;
+    RETURN NEW;
+  END;
+$$ LANGUAGE plpgsql SET search_path = '';
+
 --------------
 -- Triggers --
 --------------
@@ -506,6 +546,11 @@ CREATE TRIGGER update_tenants_updated_at_trigger
   BEFORE UPDATE ON tenants
   FOR EACH ROW
     EXECUTE FUNCTION update_updated_at();
+
+CREATE TRIGGER set_tenants_honcho_enabled_at_trigger
+  BEFORE INSERT OR UPDATE OF is_honcho_enabled ON tenants
+  FOR EACH ROW
+    EXECUTE FUNCTION set_honcho_enabled_at();
 
 -- Meta WhatsApp connections
 
@@ -624,5 +669,12 @@ CREATE TRIGGER update_agent_knowledge_sources_updated_at_trigger
 
 CREATE TRIGGER update_agent_reply_jobs_updated_at_trigger
   BEFORE UPDATE ON agent_reply_jobs
+  FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at();
+
+-- Ingatan pelanggan (Honcho)
+
+CREATE TRIGGER update_memory_sync_chats_updated_at_trigger
+  BEFORE UPDATE ON memory_sync_chats
   FOR EACH ROW
     EXECUTE FUNCTION update_updated_at();

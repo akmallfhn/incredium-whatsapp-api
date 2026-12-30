@@ -133,7 +133,12 @@ class PipelineWorkerTest(unittest.IsolatedAsyncioTestCase):
             update_stage=AsyncMock(return_value=True, side_effect=update_error),
         )
         cache = SimpleNamespace(delete_agent=AsyncMock(), delete_mode=AsyncMock())
-        worker = AgentReplyWorker(messages=SimpleNamespace(), cache=cache, pipelines=pipelines)
+        worker = AgentReplyWorker(
+            messages=SimpleNamespace(),
+            cache=cache,
+            pipelines=pipelines,
+            memory=SimpleNamespace(recall=AsyncMock(return_value="")),
+        )
         worker._load = AsyncMock(
             return_value=(
                 SimpleNamespace(tenant_id="tenant-a"),

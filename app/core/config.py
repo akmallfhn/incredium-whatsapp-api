@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # Mode uji Ailene hanya menentukan mode awal conversation baru menjadi human.
     ailene_ai_test_mode: bool = True
 
+    # Ingatan pelanggan di Honcho; dinyalakan per tenant lewat tenants.is_honcho_enabled.
+    honcho_base_url: str = "https://api.honcho.dev"
+    honcho_api_key: str = ""
+
     # Cache konfigurasi agent; tanpa kredensial, pembacaan langsung ke Postgres.
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""

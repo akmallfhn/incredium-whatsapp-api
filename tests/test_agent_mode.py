@@ -35,7 +35,10 @@ class TestModeWorkerTest(unittest.IsolatedAsyncioTestCase):
                     set_ai_mode=AsyncMock(),
                 )
                 worker = AgentReplyWorker(
-                    messages=SimpleNamespace(), cache=cache, pipelines=SimpleNamespace()
+                    messages=SimpleNamespace(),
+                    cache=cache,
+                    pipelines=SimpleNamespace(),
+                    memory=SimpleNamespace(),
                 )
                 conv = SimpleNamespace(tenant_id="tenant-a", meta_connection_id="connection-a")
                 repo = SimpleNamespace(

@@ -28,6 +28,8 @@ from app.modules.lead.service import LeadService
 from app.modules.llm.repository import LlmRepository
 from app.modules.llm.routes import register_llm_routes
 from app.modules.llm.service import LlmService
+from app.modules.memory.honcho_client import HonchoClient
+from app.modules.memory.service import CustomerMemory, MemorySyncWorker
 from app.modules.meta.graph_client import MetaGraphClient
 from app.modules.meta.repository import MetaAppRepository, MetaConnectionRepository
 from app.modules.patient.repository import PatientRepository
@@ -161,6 +163,9 @@ async def lifespan(app: FastAPI):
 
     # Menyelesaikan event yang tertinggal karena proses sebelumnya mati sebelum selesai.
     sweeper = asyncio.create_task(webhook_drainer.run_forever())
+    honcho = HonchoClient(
+        http_client(), base_url=settings.honcho_base_url, api_key=settings.honcho_api_key
+    )
     agent_worker = AgentReplyWorker(
         messages=MetaMessageClient(http_client(), settings.graph_api_version),
         cache=AgentCache(http_client()),
@@ -169,17 +174,22 @@ async def lifespan(app: FastAPI):
             base_url=settings.ailene_api_base_url,
             client_secret=settings.ailene_api_client_secret,
         ),
+        memory=CustomerMemory(honcho),
     )
     agent_sweeper = asyncio.create_task(agent_worker.run_forever())
+    memory_sweeper = asyncio.create_task(MemorySyncWorker(honcho).run_forever())
 
     yield
 
     sweeper.cancel()
     agent_sweeper.cancel()
+    memory_sweeper.cancel()
     with suppress(asyncio.CancelledError):
         await sweeper
     with suppress(asyncio.CancelledError):
         await agent_sweeper
+    with suppress(asyncio.CancelledError):
+        await memory_sweeper
     await close_http_client()
     await dispose_engine()
 

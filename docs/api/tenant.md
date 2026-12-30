@@ -42,6 +42,7 @@ Membuat tenant aktif dan memberikan akses ke pengguna yang membuatnya dalam satu
     "legal_name": "PT TRC Brand Manager",
     "status": "active",
     "active_agent_id": null,
+    "is_honcho_enabled": false,
     "created_at": "2026-10-13T09:00:00+00:00",
     "updated_at": "2026-10-13T09:00:00+00:00"
   }
@@ -77,7 +78,8 @@ Memperbarui satu atau beberapa informasi tenant yang dapat diakses pengguna.
   "id": "8yuPA4qUjqC3OfizucQoH",
   "name": "TRC Creative",
   "image_url": null,
-  "legal_name": "PT TRC Creative Indonesia"
+  "legal_name": "PT TRC Creative Indonesia",
+  "is_honcho_enabled": false
 }
 ```
 
@@ -87,6 +89,7 @@ Memperbarui satu atau beberapa informasi tenant yang dapat diakses pengguna.
 | `name` | string, maksimal 255 karakter setelah trim | no |
 | `image_url` | URL HTTP/HTTPS atau `null` | no |
 | `legal_name` | string, maksimal 255 karakter setelah trim, atau `null` | no |
+| `is_honcho_enabled` | boolean; hanya peran `Administrator` atau `Super Admin` | no |
 
 **Response** — `200 OK`
 
@@ -104,6 +107,7 @@ Memperbarui satu atau beberapa informasi tenant yang dapat diakses pengguna.
     "legal_name": "PT TRC Creative Indonesia",
     "status": "active",
     "active_agent_id": null,
+    "is_honcho_enabled": false,
     "created_at": "2026-10-13T09:00:00+00:00",
     "updated_at": "2026-10-13T09:10:00+00:00"
   }
@@ -111,6 +115,8 @@ Memperbarui satu atau beberapa informasi tenant yang dapat diakses pengguna.
 ```
 
 Field yang tidak dikirim tetap seperti sebelumnya. Kirim `null` untuk menghapus `image_url` atau `legal_name`. `name` tidak boleh `null`. Perubahan `name` tidak mengubah `slug`, karena slug dipakai sebagai folder media di Storage.
+
+`is_honcho_enabled` menyalakan ingatan pelanggan. Setelah `true`, percakapan yang menerima chat masuk baru dikirim ke Honcho beserta riwayatnya, lalu balasan AI memakai ingatannya. `false` menghentikan keduanya tanpa menghapus data yang sudah tersimpan di Honcho; lihat [Ingatan pelanggan](../agents/memory.md).
 
 **Errors**
 
@@ -120,11 +126,14 @@ Field yang tidak dikirim tetap seperti sebelumnya. Kirim `null` untuk menghapus 
 | 400 | `BAD_REQUEST` | `id is required` | ID kosong atau hanya spasi |
 | 400 | `BAD_REQUEST` | `at least one field is required` | hanya `id` yang dikirim |
 | 400 | `BAD_REQUEST` | `name is required` | `name` dikirim sebagai `null`, kosong, atau hanya spasi |
+| 400 | `BAD_REQUEST` | `is_honcho_enabled cannot be null` | `is_honcho_enabled` dikirim sebagai `null` |
 | 400 | `BAD_REQUEST` | `name exceeds 255 characters` | nama terlalu panjang |
 | 400 | `BAD_REQUEST` | `legal_name exceeds 255 characters` | nama legal terlalu panjang |
 | 401 | `UNAUTHORIZED` | `missing or invalid authorization header` | JWT hilang, tidak sah, kedaluwarsa, dicabut, atau pengguna nonaktif |
 | 403 | `FORBIDDEN` | `tenant access denied` | pengguna tidak punya akses ke tenant ini atau tenant nonaktif |
+| 403 | `FORBIDDEN` | `honcho management denied` | peran pengguna tidak boleh mengubah `is_honcho_enabled` |
 | 404 | `NOT_FOUND` | `tenant not found` | tenant yang dapat diakses tidak ditemukan |
+| 409 | `CONFLICT` | `honcho is not configured` | `is_honcho_enabled` dinyalakan saat `HONCHO_API_KEY` server kosong |
 | 500 | `INTERNAL_SERVER_ERROR` | `an unexpected error occurred` | konfigurasi autentikasi atau database bermasalah |
 
 ## `POST /api/v1/tenants/details`
@@ -163,6 +172,7 @@ Mengembalikan detail satu tenant dan status setiap koneksi WhatsApp-nya menurut 
     "legal_name": "PT TRC Brand Manager",
     "status": "active",
     "active_agent_id": null,
+    "is_honcho_enabled": false,
     "connections": [
       {
         "id": "NcejwmWLTX1N3_uyJWDZ5",

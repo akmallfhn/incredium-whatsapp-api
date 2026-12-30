@@ -5,6 +5,7 @@ Agent automation Incredium berjalan di pekerja terpisah dari respons webhook Met
 | Agent | Pemicu | Yang diubah |
 |---|---|---|
 | Balasan WhatsApp | Chat inbound baru, setelah debounce dua detik | `agent_reply_jobs`, `wa_leads.mode`, `wa_chats` outbound; stage pipeline Ailene melalui API Go bila conversation sudah terhubung |
+| Ingatan pelanggan | Chat teks yang belum terkirim dari tenant dengan `is_honcho_enabled`; lihat [Ingatan pelanggan](memory.md) | `memory_sync_chats` dan data di Honcho |
 
 SDR Ailene mengirim pesan pembuka dari WhatsApp Business. Echo untuk draf pembuka Ailene yang sama dengan `AILENE_SDR_OPENING_MESSAGE` mempertahankan mode percakapan sehingga lead baru pada mode AI bisa dibalas setelah pesan inbound. Untuk echo staff lainnya, perilaku alih kendali ke mode human tetap berlaku.
 

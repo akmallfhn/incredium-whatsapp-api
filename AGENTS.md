@@ -31,6 +31,7 @@ Python 3.12+, FastAPI, SQLAlchemy 2 async (`asyncpg`), Pydantic v2 + pydantic-se
 | `meta` | Meta App credentials (`meta_apps`) and per-tenant WABA connections (`meta_connections`); resolves a webhook's `phone_number_id` to its tenant and access token; `graph_client.py` reads phone number status and manages WABA webhook subscriptions |
 | `health` | Liveness and database reachability |
 | `agents` | Agent and knowledge CRUD, active-agent selection, and durable LangGraph reply worker |
+| `memory` | Customer memory in Honcho: `memory_sync_chats` ledger, the worker that sends chats of tenants with `is_honcho_enabled`, and the recall used by the reply agent — see `docs/agents/memory.md` |
 | `llm` | Provider and model catalog, including the `/api/v1/llm` endpoints |
 | `shared` | Response envelope, `ApiError`, Bearer auth, pagination, shared httpx client, Meta signature verification, bcrypt/JWT primitives, Supabase Storage client |
 | `core`, `db` | Settings and the lazy async engine/session factory |

@@ -16,6 +16,7 @@ class TenantUpdateRequest(BaseModel):
     name: str | None = None
     image_url: HttpUrl | None = None
     legal_name: str | None = None
+    is_honcho_enabled: bool | None = None
 
 
 class TenantConnectionSubscribeRequest(BaseModel):

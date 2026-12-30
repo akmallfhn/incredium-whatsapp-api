@@ -60,6 +60,7 @@ def _tenant_payload(tenant: Tenant) -> dict[str, Any]:
         "legal_name": tenant.legal_name,
         "status": tenant.status,
         "active_agent_id": tenant.active_agent_id,
+        "is_honcho_enabled": tenant.is_honcho_enabled,
         "created_at": tenant.created_at.isoformat(),
         "updated_at": tenant.updated_at.isoformat(),
     }
@@ -107,8 +108,13 @@ class TenantService:
             raise ApiError(400, "id is required")
         if not any(tenant["id"] == req.id for tenant in user["tenants"]):
             raise ApiError(403, "tenant access denied")
-        if not req.model_fields_set.intersection({"name", "image_url", "legal_name"}):
+        if not req.model_fields_set.intersection(
+            {"name", "image_url", "legal_name", "is_honcho_enabled"}
+        ):
             raise ApiError(400, "at least one field is required")
+        # Menyalakannya mengirim chat pelanggan ke pihak ketiga, jadi hanya untuk pengelola.
+        if "is_honcho_enabled" in req.model_fields_set and user["role"] not in SUBSCRIPTION_ROLES:
+            raise ApiError(403, "honcho management denied")
         tenant = await self._tenants.find_by_id(req.id)
         if tenant is None:
             raise ApiError(404, "tenant not found")
@@ -121,6 +127,12 @@ class TenantService:
             tenant.image_url = str(req.image_url) if req.image_url is not None else None
         if "legal_name" in req.model_fields_set:
             tenant.legal_name = _legal_name(req.legal_name)
+        if "is_honcho_enabled" in req.model_fields_set:
+            if req.is_honcho_enabled is None:
+                raise ApiError(400, "is_honcho_enabled cannot be null")
+            if req.is_honcho_enabled and not settings.honcho_api_key:
+                raise ApiError(409, "honcho is not configured")
+            tenant.is_honcho_enabled = req.is_honcho_enabled
         await self._session.commit()
         await self._session.refresh(tenant)
         return _tenant_payload(tenant)
@@ -147,6 +159,7 @@ class TenantService:
             "legal_name": tenant.legal_name,
             "status": tenant.status,
             "active_agent_id": tenant.active_agent_id,
+            "is_honcho_enabled": tenant.is_honcho_enabled,
             "connections": list(connections),
         }
 

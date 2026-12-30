@@ -11,6 +11,7 @@ from app.modules.agents.repository import AgentRepository
 from app.modules.agents.whatsapp_reply.graph import build_reply_graph
 from app.modules.agents.whatsapp_reply.pipeline_client import AilenePipelineClient
 from app.modules.agents.whatsapp_reply.repository import AgentReplyRepository, ClaimedReply
+from app.modules.memory.service import CustomerMemory
 from app.modules.meta.repository import MetaConnectionRepository
 from app.modules.whatsapp.entity import DIRECTION_OUTBOUND, SENDER_TYPE_AGENT
 from app.modules.whatsapp.meta_client import MetaMessageClient
@@ -57,10 +58,12 @@ class AgentReplyWorker:
         messages: MetaMessageClient,
         cache: AgentCache,
         pipelines: AilenePipelineClient,
+        memory: CustomerMemory,
     ) -> None:
         self._messages = messages
         self._cache = cache
         self._pipelines = pipelines
+        self._memory = memory
         self._graph = build_reply_graph()
 
     async def run_forever(self) -> None:
@@ -97,6 +100,7 @@ class AgentReplyWorker:
             pipeline = None
             if connection.tenant_slug == "ailene" and self._pipelines.enabled:
                 pipeline = await self._pipelines.context(job.conv_id)
+            memory = await self._memory.recall(conv_id=job.conv_id, query=transcript)
             state = await self._graph.ainvoke(
                 {
                     "provider": config["provider"],
@@ -107,6 +111,7 @@ class AgentReplyWorker:
                     "transfer_conditions": config["transfer_conditions"],
                     "transcript": transcript,
                     "knowledge": knowledge,
+                    "memory": memory,
                     "pipeline": pipeline,
                 }
             )

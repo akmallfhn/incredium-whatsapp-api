@@ -64,7 +64,12 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
     async def test_worker_logs_decision_action_and_reason(self) -> None:
         pipelines = SimpleNamespace(enabled=False)
         cache = SimpleNamespace(delete_agent=AsyncMock(), delete_mode=AsyncMock())
-        worker = AgentReplyWorker(messages=SimpleNamespace(), cache=cache, pipelines=pipelines)
+        worker = AgentReplyWorker(
+            messages=SimpleNamespace(),
+            cache=cache,
+            pipelines=pipelines,
+            memory=SimpleNamespace(recall=AsyncMock(return_value="")),
+        )
         worker._load = AsyncMock(
             return_value=(
                 SimpleNamespace(tenant_id="tenant-a"),
