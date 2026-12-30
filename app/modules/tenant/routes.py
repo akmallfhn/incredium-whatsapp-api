@@ -81,7 +81,7 @@ def register_tenant_routes(rg: APIRouter, build_service: ServiceFactory) -> None
     ) -> Response:
         return success(
             200,
-            "whatsapp account linked on Meta successfully",
+            "whatsapp account connected successfully",
             await svc.connect_connection(req, token),
         )
 

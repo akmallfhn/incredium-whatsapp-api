@@ -4,6 +4,7 @@ import asyncio
 import re
 import secrets
 import unicodedata
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -226,8 +227,8 @@ class TenantService:
     async def connect_connection(
         self, req: TenantConnectionConnectRequest, token: str
     ) -> dict[str, Any]:
-        """Tautkan akun WhatsApp ke Meta (coexistence) tanpa menyimpan ke database dulu."""
-        await self._authorize_connection_admin(req.tenant_id, token)
+        """Tautkan nomor WhatsApp (coexistence) dan simpan koneksinya untuk tenant ini."""
+        tenant_id = await self._authorize_connection_admin(req.tenant_id, token)
         code = req.code.strip()
         waba_id = req.waba_id.strip()
         phone_number_id = req.phone_number_id.strip()
@@ -242,9 +243,16 @@ class TenantService:
         if creds is None:
             raise ApiError(409, "Meta Embedded Signup is not configured")
         app_id, app_secret = creds
+        app = await self._apps.find_by_app_id(app_id)
+        if app is None:
+            raise ApiError(409, "Meta app is not registered")
+        # Dicek sebelum menukar code karena code hanya berlaku sekali.
+        owner_id = await self._connections.tenant_id_by_phone_number_id(phone_number_id)
+        if owner_id is not None and owner_id != tenant_id:
+            raise ApiError(409, "phone number is already connected to another tenant")
 
         try:
-            access_token, _ = await self._graph.exchange_code(
+            access_token, expires_in = await self._graph.exchange_code(
                 app_id=app_id, app_secret=app_secret, code=code
             )
             token_app_id = await self._graph.token_app_id(access_token=access_token)
@@ -253,6 +261,30 @@ class TenantService:
 
         if token_app_id != app_id:
             raise ApiError(409, "access token belongs to another Meta app")
+
+        # ID nomor datang dari browser, jadi pastikan token ini memang boleh membacanya.
+        try:
+            phone = await self._graph.phone_number(
+                access_token=access_token, phone_number_id=phone_number_id
+            )
+        except MetaGraphError as exc:
+            raise ApiError(502, f"Meta phone number verification failed: {exc}") from exc
+
+        # Simpan sebelum subscribe supaya event pertama sudah punya tenant tujuan.
+        conn = await self._connections.upsert(
+            tenant_id=tenant_id,
+            meta_app_id=app.id,
+            waba_id=waba_id,
+            phone_number_id=phone_number_id,
+            display_number=phone.get("display_phone_number"),
+            access_token=access_token,
+            token_expires_at=(
+                datetime.now(timezone.utc) + timedelta(seconds=expires_in) if expires_in else None
+            ),
+        )
+        if conn is None:
+            raise ApiError(409, "phone number is already connected to another tenant")
+        await self._session.commit()
 
         try:
             await self._graph.subscribe_app_to_waba(access_token=access_token, waba_id=waba_id)
@@ -269,9 +301,9 @@ class TenantService:
             "waba_id": waba_id,
             "phone_number_id": phone_number_id,
             "app_id": app_id,
-            "display_number": meta["display_phone_number"],
+            "display_number": conn.display_number or meta["display_phone_number"],
             "webhook_subscribed": meta["webhook_subscribed"] is True,
-            "persisted": False,
+            "persisted": True,
             "meta": meta,
         }
 

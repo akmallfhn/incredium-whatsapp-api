@@ -332,7 +332,7 @@ Backend membaca `META_CONFIG_ID` dari environment serta mengambil `app_id` dan `
 
 ## `POST /api/v1/tenants/connections/connect`
 
-Menukar `code` hasil Facebook Embedded Signup menjadi access token Meta, mendaftarkan webhook WABA, lalu mengembalikan status live koneksi dari Meta tanpa menyimpan ke tabel `meta_connections`.
+Menukar `code` hasil Facebook Embedded Signup menjadi access token Meta, menyimpan koneksinya ke `meta_connections`, mendaftarkan webhook WABA, lalu mengembalikan status live koneksi dari Meta.
 
 **Method:** `POST`
 
@@ -363,14 +363,14 @@ Menukar `code` hasil Facebook Embedded Signup menjadi access token Meta, mendaft
   "success": true,
   "code": 200,
   "status": "OK",
-  "message": "whatsapp account linked on Meta successfully",
+  "message": "whatsapp account connected successfully",
   "data": {
     "waba_id": "1752524935415356",
     "phone_number_id": "981890488339995",
     "app_id": "1372054147774697",
     "display_number": "+62 813-2881-1777",
     "webhook_subscribed": true,
-    "persisted": false,
+    "persisted": true,
     "meta": {
       "connected": true,
       "phone_status": "CONNECTED",
@@ -387,7 +387,7 @@ Menukar `code` hasil Facebook Embedded Signup menjadi access token Meta, mendaft
 }
 ```
 
-Endpoint ini baru menyelesaikan penautan di sisi Meta (tukar `code` menjadi access token dan `POST /{waba_id}/subscribed_apps` untuk Coexistence) dan belum menulis ke database (`persisted: false`). Access token tidak pernah dikembalikan ke browser.
+Setelah menukar `code`, backend memastikan token bisa membaca `phone_number_id`, menyimpan koneksi sebagai `active` beserta token dan masa berlakunya, lalu mengirim `POST /{waba_id}/subscribed_apps`. `persisted` selalu `true` pada respons sukses. Menghubungkan ulang nomor yang sudah dimiliki tenant yang sama memperbarui baris lama, jadi riwayat percakapannya tetap tersambung. Kalau subscribe gagal, koneksi tetap tersimpan dan bisa dilanjutkan lewat `tenants/connections/subscribe`. Access token tidak pernah dikembalikan ke browser.
 
 **Errors**
 
@@ -403,6 +403,9 @@ Endpoint ini baru menyelesaikan penautan di sisi Meta (tukar `code` menjadi acce
 | 403 | `FORBIDDEN` | `connection management denied` | peran pengguna tidak boleh mengelola koneksi |
 | 404 | `NOT_FOUND` | `tenant not found` | tenant tidak ada |
 | 409 | `CONFLICT` | `Meta Embedded Signup is not configured` | `META_APP_ID`/`META_APP_SECRET` dan baris aktif `meta_apps` belum tersedia |
+| 409 | `CONFLICT` | `Meta app is not registered` | app Meta yang dipakai tidak punya baris aktif di `meta_apps` |
+| 409 | `CONFLICT` | `phone number is already connected to another tenant` | nomor sudah tersimpan sebagai koneksi tenant lain |
 | 409 | `CONFLICT` | `access token belongs to another Meta app` | token hasil tukar `code` berasal dari app Meta lain |
 | 502 | `BAD_GATEWAY` | `Meta token exchange failed: ...` | Graph API Meta menolak penukaran `code` atau tidak dapat dihubungi |
-| 502 | `BAD_GATEWAY` | `Meta subscription failed: ...` | Graph API Meta menolak langganan webhook WABA atau tidak dapat dihubungi |
+| 502 | `BAD_GATEWAY` | `Meta phone number verification failed: ...` | token tidak bisa membaca nomor tersebut atau Meta tidak dapat dihubungi; koneksi tidak disimpan |
+| 502 | `BAD_GATEWAY` | `Meta subscription failed: ...` | Graph API Meta menolak langganan webhook WABA atau tidak dapat dihubungi; koneksi sudah tersimpan |

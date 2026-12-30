@@ -1,7 +1,9 @@
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Row, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.meta.entity import MetaApp, MetaConnection
@@ -63,6 +65,45 @@ class MetaConnectionRepository:
         )
         row = (await self._session.execute(stmt)).first()
         return (row[0], row[1]) if row is not None else None
+
+    async def tenant_id_by_phone_number_id(self, phone_number_id: str) -> str | None:
+        stmt = select(MetaConnection.tenant_id).where(
+            MetaConnection.wa_phone_number_id == phone_number_id
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def upsert(
+        self,
+        *,
+        tenant_id: str,
+        meta_app_id: str,
+        waba_id: str,
+        phone_number_id: str,
+        display_number: str | None,
+        access_token: str,
+        token_expires_at: datetime | None,
+    ) -> MetaConnection | None:
+        """None berarti nomornya sudah dimiliki tenant lain; koneksi mereka tidak disentuh."""
+        values = {
+            "meta_app_id": meta_app_id,
+            "wa_business_id": waba_id,
+            "display_number": display_number,
+            "access_token": access_token,
+            "token_expires_at": token_expires_at,
+            "status": STATUS_ACTIVE,
+        }
+        stmt = (
+            insert(MetaConnection)
+            .values(tenant_id=tenant_id, wa_phone_number_id=phone_number_id, **values)
+            .on_conflict_do_update(
+                index_elements=[MetaConnection.wa_phone_number_id],
+                set_=values,
+                where=MetaConnection.tenant_id == tenant_id,
+            )
+            .returning(MetaConnection)
+        )
+        result = await self._session.execute(stmt, execution_options={"populate_existing": True})
+        return result.scalar_one_or_none()
 
     async def find_context_by_phone_number_id(
         self, phone_number_id: str
