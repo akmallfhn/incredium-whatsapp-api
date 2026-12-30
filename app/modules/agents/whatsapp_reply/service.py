@@ -24,6 +24,7 @@ STUCK_MINUTES = 5
 MAX_ATTEMPTS = 5
 BATCH_SIZE = 10
 MAX_TEXT_LENGTH = 4096
+MAX_REPLY_BUBBLES = 2
 CUSTOMER_WINDOW = timedelta(hours=24)
 
 
@@ -49,6 +50,17 @@ def _format_transcript(chats: list) -> str:
             prefix = ""
         lines.append(f"{prefix}{role}: {body}")
     return "\n".join(lines)[-8000:]
+
+
+def _reply_bodies(decision) -> list[str]:
+    bodies = [
+        item.strip()[:MAX_TEXT_LENGTH]
+        for item in decision.messages
+        if isinstance(item, str) and item.strip()
+    ]
+    if not bodies and decision.message.strip():
+        bodies = [decision.message.strip()[:MAX_TEXT_LENGTH]]
+    return bodies[:MAX_REPLY_BUBBLES]
 
 
 class AgentReplyWorker:
@@ -164,8 +176,8 @@ class AgentReplyWorker:
                 else:
                     await self._cache.delete_agent(conv.tenant_id)
                 return
-            body = decision.message.strip()[:MAX_TEXT_LENGTH]
-            if not body:
+            bodies = _reply_bodies(decision)
+            if not bodies:
                 await self._finish(job)
                 return
             async with session_scope() as session:
@@ -197,22 +209,29 @@ class AgentReplyWorker:
                     await session.commit()
                     return
                 sending = True
-                wam_id = await self._messages.send_text(
-                    access_token=connection.access_token,
-                    phone_number_id=connection.phone_number_id,
-                    to=conv.phone_number,
-                    body=body,
-                )
-                await WaChatRepository(session).upsert_message(
-                    conv_id=job.conv_id,
-                    wam_id=wam_id,
-                    direction=DIRECTION_OUTBOUND,
-                    sender_type=SENDER_TYPE_AGENT,
-                    msg_type="text",
-                    message=body,
-                    agent_id=config["agent_id"],
-                    sent_at=datetime.now(timezone.utc),
-                )
+                chats = WaChatRepository(session)
+                for index, body in enumerate(bodies):
+                    if index > 0 and not await repo.guard_send_locked(
+                        job, agent_id=config["agent_id"], version=config["version"]
+                    ):
+                        break
+                    wam_id = await self._messages.send_text(
+                        access_token=connection.access_token,
+                        phone_number_id=connection.phone_number_id,
+                        to=conv.phone_number,
+                        body=body,
+                    )
+                    await chats.upsert_message(
+                        conv_id=job.conv_id,
+                        wam_id=wam_id,
+                        direction=DIRECTION_OUTBOUND,
+                        sender_type=SENDER_TYPE_AGENT,
+                        msg_type="text",
+                        message=body,
+                        agent_id=config["agent_id"],
+                        sent_at=datetime.now(timezone.utc),
+                    )
+                    await session.commit()
                 await repo.finish(job)
                 await session.commit()
         except Exception as exc:

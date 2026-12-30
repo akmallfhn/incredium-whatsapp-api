@@ -28,6 +28,7 @@ def _now_wib_label() -> str:
 class ReplyDecision(BaseModel):
     action: Literal["reply", "transfer", "skip"]
     message: str = ""
+    messages: list[str] = Field(default_factory=list)
     reason: str = ""
     pipeline_stage: str | None = None
     pipeline_reason: str = Field(default="", max_length=1000)
@@ -62,13 +63,14 @@ async def _decide(state: ReplyState) -> ReplyState:
             f"Kepribadian dan latar agent:\n{state.get('personality') or 'Tidak ada.'}\n\n"
             f"Kondisi alihkan ke staf:\n{state['transfer_conditions'] or 'Tidak ada.'}\n\n"
             "Kembalikan JSON valid dengan field action (reply, transfer, atau skip), "
-            "message, dan reason. Untuk reply, isi message singkat dalam bahasa percakapan. "
+            "message, messages, dan reason. Untuk reply, isi messages dengan satu atau dua "
+            "teks WhatsApp dalam bahasa percakapan, dan isi message dengan gabungan teks itu. "
             "Jangan menjawab hal yang tidak didukung pengetahuan yang tersedia. "
             "Evaluasi kondisi alihkan ke staf berdasarkan pesan terbaru pelanggan dan sesi aktif "
             "saat ini. Jika pemicu transfer hanya berasal dari riwayat lama (hari sebelumnya atau "
             "sebelum staf membalas) sementara mode AI kini aktif kembali dan pesan terbaru hanya "
             "menyapa atau memulai pertanyaan baru tanpa mengungkit topik lama tersebut, pilih "
-            "reply untuk menyambut dan menanyakan kebutuhan saat ini—jangan mengulang transfer "
+            "reply untuk menyambut dan menanyakan kebutuhan saat ini. Jangan mengulang transfer "
             "lama. "
             "Jika tidak ada konteks pipeline, pipeline_stage harus null."
         )

@@ -6,7 +6,11 @@ from unittest.mock import AsyncMock, patch
 
 from app.modules.agents.whatsapp_reply.graph import ReplyDecision, build_reply_graph
 from app.modules.agents.whatsapp_reply.repository import ClaimedReply
-from app.modules.agents.whatsapp_reply.service import AgentReplyWorker, _format_transcript
+from app.modules.agents.whatsapp_reply.service import (
+    AgentReplyWorker,
+    _format_transcript,
+    _reply_bodies,
+)
 
 
 class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
@@ -35,6 +39,16 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
             "[2026-12-16 11:36 WIB] Tim: Halo juga\n"
             "[2026-12-18 16:01 WIB] Pelanggan: hlo",
         )
+
+    def test_reply_bodies_prefers_two_bubbles_and_falls_back_to_message(self) -> None:
+        split = ReplyDecision(
+            action="reply",
+            message="Halo, Pak/Bu.\n\nKapan waktu yang nyaman?",
+            messages=["Halo, Pak/Bu.", "Kapan waktu yang nyaman?", "Abaikan ini"],
+        )
+        self.assertEqual(_reply_bodies(split), ["Halo, Pak/Bu.", "Kapan waktu yang nyaman?"])
+        fallback = ReplyDecision(action="reply", message="Halo!")
+        self.assertEqual(_reply_bodies(fallback), ["Halo!"])
 
     async def test_graph_includes_current_time_and_recency_instruction(self) -> None:
         decision = ReplyDecision(action="reply", message="Halo!", reason="Sapaan baru.")
@@ -124,3 +138,75 @@ class TranscriptAndLoggingTest(unittest.IsolatedAsyncioTestCase):
                 for line in logs.output
             )
         )
+
+    async def test_worker_sends_two_reply_bubbles(self) -> None:
+        sender = SimpleNamespace(send_text=AsyncMock(side_effect=["wamid-1", "wamid-2"]))
+        worker = AgentReplyWorker(
+            messages=sender,
+            cache=SimpleNamespace(delete_agent=AsyncMock(), delete_mode=AsyncMock()),
+            pipelines=SimpleNamespace(enabled=False),
+            memory=SimpleNamespace(recall=AsyncMock(return_value="")),
+        )
+        worker._load = AsyncMock(
+            return_value=(
+                SimpleNamespace(tenant_id="tenant-a", phone_number="62811"),
+                {
+                    "agent_id": "agent-a",
+                    "version": 1,
+                    "provider": "test",
+                    "api_model": "test",
+                    "name": "AI",
+                    "system_prompt": "Prompt",
+                    "transfer_conditions": "Transfer",
+                },
+                "Pelanggan: Ada training marketing?",
+                "Knowledge",
+                SimpleNamespace(
+                    access_token="token",
+                    tenant_slug="ailene",
+                    phone_number_id="phone-a",
+                ),
+            )
+        )
+        worker._graph = SimpleNamespace(
+            ainvoke=AsyncMock(
+                return_value={
+                    "decision": ReplyDecision(
+                        action="reply",
+                        message="Ada.\n\nKapan waktu yang nyaman?",
+                        messages=["Ada.", "Kapan waktu yang nyaman?"],
+                    )
+                }
+            )
+        )
+        repo = SimpleNamespace(
+            start_sending=AsyncMock(return_value=True),
+            guard_send_locked=AsyncMock(return_value=True),
+            finish=AsyncMock(),
+            requeue=AsyncMock(),
+            retry=AsyncMock(),
+        )
+        chats = SimpleNamespace(
+            last_inbound_at=AsyncMock(return_value=datetime.now(timezone.utc)),
+            upsert_message=AsyncMock(),
+        )
+
+        @asynccontextmanager
+        async def session_scope():
+            yield SimpleNamespace(commit=AsyncMock())
+
+        with (
+            patch("app.modules.agents.whatsapp_reply.service.session_scope", session_scope),
+            patch(
+                "app.modules.agents.whatsapp_reply.service.AgentReplyRepository", return_value=repo
+            ),
+            patch("app.modules.agents.whatsapp_reply.service.WaChatRepository", return_value=chats),
+        ):
+            await worker._process(ClaimedReply("conv-a", 1, "chat-a"))
+
+        self.assertEqual(
+            [call.kwargs["body"] for call in sender.send_text.await_args_list],
+            ["Ada.", "Kapan waktu yang nyaman?"],
+        )
+        self.assertEqual(chats.upsert_message.await_count, 2)
+        repo.finish.assert_awaited()
