@@ -22,6 +22,17 @@ from app.modules.auth.repository import AuthRepository
 from app.modules.auth.routes import register_auth_routes
 from app.modules.auth.service import AuthService
 from app.modules.health.routes import register_health_routes
+from app.modules.instagram.drain import IgWebhookEventDrainer
+from app.modules.instagram.graph_client import IgGraphClient
+from app.modules.instagram.repository import (
+    IgChatRepository,
+    IgConnectionRepository,
+    IgConversationRepository,
+    IgReplyJobRepository,
+    IgWebhookEventRepository,
+)
+from app.modules.instagram.routes import register_instagram_routes
+from app.modules.instagram.service import InstagramWebhookService
 from app.modules.lead.repository import LeadRepository
 from app.modules.lead.routes import register_lead_routes
 from app.modules.lead.service import LeadService
@@ -101,6 +112,29 @@ def build_webhook_events(session: AsyncSession) -> WaWebhookEventRepository:
     return WaWebhookEventRepository(session)
 
 
+def build_instagram_webhook_service(session: AsyncSession) -> InstagramWebhookService:
+    client = http_client()
+    return InstagramWebhookService(
+        session,
+        connections=IgConnectionRepository(session),
+        conversations=IgConversationRepository(session),
+        chats=IgChatRepository(session),
+        replies=IgReplyJobRepository(session),
+        graph=IgGraphClient(client, settings.graph_api_version),
+        storage=SupabaseStorage(
+            client,
+            base_url=settings.supabase_url,
+            service_role_key=settings.supabase_service_role_key,
+            bucket=constants.SUPABASE_BUCKET,
+        ),
+        pdf_semaphore=pdf_semaphore,
+    )
+
+
+def build_instagram_webhook_events(session: AsyncSession) -> IgWebhookEventRepository:
+    return IgWebhookEventRepository(session)
+
+
 def build_whatsapp_inbox_service(session: AsyncSession) -> WhatsAppInboxService:
     return WhatsAppInboxService(
         session,
@@ -117,6 +151,9 @@ def build_whatsapp_inbox_service(session: AsyncSession) -> WhatsAppInboxService:
 # Hidup selama proses; pekerjaannya sendiri ada di Postgres, bukan di memori.
 webhook_drainer = WebhookEventDrainer(
     build_service=build_whatsapp_service, build_events=build_webhook_events
+)
+ig_webhook_drainer = IgWebhookEventDrainer(
+    build_service=build_instagram_webhook_service, build_events=build_instagram_webhook_events
 )
 
 
@@ -163,6 +200,7 @@ async def lifespan(app: FastAPI):
 
     # Menyelesaikan event yang tertinggal karena proses sebelumnya mati sebelum selesai.
     sweeper = asyncio.create_task(webhook_drainer.run_forever())
+    ig_sweeper = asyncio.create_task(ig_webhook_drainer.run_forever())
     honcho = HonchoClient(
         http_client(), base_url=settings.honcho_base_url, api_key=settings.honcho_api_key
     )
@@ -182,10 +220,13 @@ async def lifespan(app: FastAPI):
     yield
 
     sweeper.cancel()
+    ig_sweeper.cancel()
     agent_sweeper.cancel()
     memory_sweeper.cancel()
     with suppress(asyncio.CancelledError):
         await sweeper
+    with suppress(asyncio.CancelledError):
+        await ig_sweeper
     with suppress(asyncio.CancelledError):
         await agent_sweeper
     with suppress(asyncio.CancelledError):
@@ -207,6 +248,7 @@ def create_app() -> FastAPI:
     register_whatsapp_routes(
         api, build_webhook_events, webhook_drainer, build_whatsapp_inbox_service
     )
+    register_instagram_routes(api, build_instagram_webhook_events, ig_webhook_drainer)
     register_stat_routes(api, build_stat_service)
     register_tenant_routes(api, build_tenant_service)
     register_patient_routes(api, build_patient_service)

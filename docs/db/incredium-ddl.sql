@@ -76,6 +76,58 @@ CREATE TYPE wwe_status_enum AS ENUM (
   'failed'
 );
 
+-- Enumeration for the ig_chats table (igc_*)
+
+CREATE TYPE igc_direction_enum AS ENUM (
+  'inbound',
+  'outbound'
+);
+
+CREATE TYPE igc_sender_type_enum AS ENUM (
+  'user',
+  'admin',
+  'agent'
+);
+
+CREATE TYPE igc_type_enum AS ENUM (
+  'audio',
+  'edit',
+  'file',
+  'image',
+  'like_heart',
+  'postback',
+  'reaction',
+  'reel',
+  'referral',
+  'revoke',
+  'share',
+  'sticker',
+  'story',
+  'story_mention',
+  'story_reply',
+  'template',
+  'text',
+  'unsupported',
+  'video'
+);
+
+CREATE TYPE igc_status_enum AS ENUM (
+  'sent',
+  'delivered',
+  'read',
+  'failed'
+);
+
+-- Enumeration for the ig_webhook_events table (igwe_*)
+
+CREATE TYPE igwe_status_enum AS ENUM (
+  'pending',
+  'processing',
+  'done',
+  'ignored',
+  'failed'
+);
+
 -- Enumeration untuk jenis kelamin dan golongan darah pasien
 
 CREATE TYPE mr_gender_enum AS ENUM (
@@ -249,6 +301,104 @@ CREATE TABLE wa_leads (
   updated_at              TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Meta Instagram connections
+
+CREATE TABLE ig_connections (
+  id                CHAR(21)     PRIMARY KEY  DEFAULT nanoid(),
+  tenant_id         CHAR(21)     NOT NULL,
+  meta_app_id       CHAR(21)     NOT NULL,
+  ig_user_id        VARCHAR      NOT NULL     UNIQUE,
+  page_id           VARCHAR          NULL,
+  username          VARCHAR          NULL,
+  access_token      TEXT             NULL,
+  token_expires_at  TIMESTAMPTZ      NULL,
+  status            status_enum  NOT NULL     DEFAULT 'active',
+  created_at        TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (tenant_id, id)
+);
+
+-- Instagram chat
+
+CREATE TABLE ig_conversations (
+  id                CHAR(21)     PRIMARY KEY  DEFAULT nanoid(),
+  tenant_id         CHAR(21)     NOT NULL,
+  ig_connection_id  CHAR(21)     NOT NULL,
+  igsid             VARCHAR      NOT NULL,
+  username          VARCHAR          NULL,
+  full_name         VARCHAR      NOT NULL,
+  last_read_id      CHAR(21)         NULL,
+  created_at        TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMPTZ  NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (ig_connection_id, igsid),
+  UNIQUE (tenant_id, id)
+);
+
+CREATE TABLE ig_chats (
+  id            CHAR(21)              PRIMARY KEY  DEFAULT nanoid(),
+  conv_id       CHAR(21)              NOT NULL,
+  mid           VARCHAR               NOT NULL     UNIQUE,
+  direction     igc_direction_enum    NOT NULL,
+  sender_type   igc_sender_type_enum  NOT NULL,
+  agent_id      CHAR(21)                  NULL,
+  reply_to_id   CHAR(21)                  NULL,
+  type          igc_type_enum         NOT NULL,
+  message       VARCHAR               NOT NULL,
+  attachment    JSON                      NULL,
+  status        igc_status_enum           NULL,
+  sent_at       TIMESTAMPTZ               NULL,
+  delivered_at  TIMESTAMPTZ               NULL,
+  read_at       TIMESTAMPTZ               NULL,
+  failed_at     TIMESTAMPTZ               NULL,
+  created_at    TIMESTAMPTZ           NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  updated_at    TIMESTAMPTZ           NOT NULL     DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE ig_webhook_events (
+  id            CHAR(21)          PRIMARY KEY  DEFAULT nanoid(),
+  app_id        VARCHAR           NOT NULL,
+  payload       JSONB             NOT NULL,
+  status        igwe_status_enum  NOT NULL     DEFAULT 'pending',
+  attempts      SMALLINT          NOT NULL     DEFAULT 0,
+  error         TEXT                  NULL,
+  received_at   TIMESTAMPTZ       NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  claimed_at    TIMESTAMPTZ           NULL,
+  processed_at  TIMESTAMPTZ           NULL
+);
+
+-- Instagram leads; stage pipeline memakai wa_lead_stages milik tenant
+
+CREATE TABLE ig_leads (
+  conv_id                 CHAR(21)      PRIMARY KEY,
+  stage_id                CHAR(21)          NULL,
+  handler_id              UUID              NULL,
+  mode                    wa_mode_enum  NOT NULL     DEFAULT 'human',
+  is_internal             BOOLEAN       NOT NULL     DEFAULT false,
+  brand_name              VARCHAR           NULL,
+  project_value           BIGINT            NULL,
+  winning_rate            SMALLINT      NOT NULL     DEFAULT 0,
+  note                    VARCHAR           NULL,
+  evaluated_last_chat_id  CHAR(21)          NULL,
+  created_at              TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  updated_at              TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE ig_agent_reply_jobs (
+  conv_id                 CHAR(21)      PRIMARY KEY,
+  latest_inbound_chat_id  CHAR(21)      NOT NULL,
+  generation              BIGINT        NOT NULL     DEFAULT 1,
+  claimed_generation      BIGINT            NULL,
+  due_at                  TIMESTAMPTZ   NOT NULL,
+  status                  VARCHAR(16)   NOT NULL     DEFAULT 'pending',
+  attempts                SMALLINT      NOT NULL     DEFAULT 0,
+  claimed_at              TIMESTAMPTZ       NULL,
+  error                   TEXT              NULL,
+  created_at              TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  updated_at              TIMESTAMPTZ   NOT NULL     DEFAULT CURRENT_TIMESTAMP,
+  CHECK (status IN ('pending', 'processing', 'sending', 'idle', 'failed', 'send_unknown')),
+  CHECK (attempts >= 0)
+);
+
 -- Agent AI
 
 CREATE TABLE llm_provider (
@@ -415,6 +565,36 @@ ALTER TABLE wa_leads
   ADD FOREIGN KEY (handler_id)             REFERENCES users (id),
   ADD FOREIGN KEY (evaluated_last_chat_id) REFERENCES wa_chats (id);
 
+-- Meta Instagram connections
+
+ALTER TABLE ig_connections
+  ADD FOREIGN KEY (tenant_id)   REFERENCES tenants (id),
+  ADD FOREIGN KEY (meta_app_id) REFERENCES meta_apps (id);
+
+-- Instagram chat
+
+ALTER TABLE ig_conversations
+  ADD FOREIGN KEY (tenant_id)    REFERENCES tenants (id),
+  ADD FOREIGN KEY (tenant_id, ig_connection_id) REFERENCES ig_connections (tenant_id, id),
+  ADD FOREIGN KEY (last_read_id) REFERENCES ig_chats (id);
+
+ALTER TABLE ig_chats
+  ADD FOREIGN KEY (conv_id)     REFERENCES ig_conversations (id),
+  ADD FOREIGN KEY (reply_to_id) REFERENCES ig_chats (id),
+  ADD FOREIGN KEY (agent_id)    REFERENCES agents (id);
+
+-- Instagram leads
+
+ALTER TABLE ig_leads
+  ADD FOREIGN KEY (conv_id)                REFERENCES ig_conversations (id),
+  ADD FOREIGN KEY (stage_id)               REFERENCES wa_lead_stages (id),
+  ADD FOREIGN KEY (handler_id)             REFERENCES users (id),
+  ADD FOREIGN KEY (evaluated_last_chat_id) REFERENCES ig_chats (id);
+
+ALTER TABLE ig_agent_reply_jobs
+  ADD FOREIGN KEY (conv_id)                REFERENCES ig_conversations (id),
+  ADD FOREIGN KEY (latest_inbound_chat_id) REFERENCES ig_chats (id);
+
 -- Agent balasan WhatsApp
 
 ALTER TABLE llm_models
@@ -478,6 +658,43 @@ CREATE INDEX wa_leads_brand_name_trgm_idx  ON wa_leads USING gin (brand_name gin
 CREATE INDEX wa_webhook_events_status_idx       ON wa_webhook_events (status, received_at);
 CREATE INDEX wa_webhook_events_received_at_idx  ON wa_webhook_events (received_at DESC);
 
+-- Meta Instagram connections
+
+CREATE INDEX ig_connections_tenant_id_idx    ON ig_connections (tenant_id);
+CREATE INDEX ig_connections_meta_app_id_idx  ON ig_connections (meta_app_id);
+
+-- Instagram chat
+
+CREATE INDEX ig_conversations_tenant_id_idx ON ig_conversations (tenant_id);
+CREATE INDEX ig_conversations_tenant_ig_connection_idx ON ig_conversations (tenant_id, ig_connection_id);
+CREATE INDEX ig_conversations_full_name_trgm_idx ON ig_conversations USING gin (full_name gin_trgm_ops);
+CREATE INDEX ig_conversations_username_trgm_idx  ON ig_conversations USING gin (username gin_trgm_ops);
+CREATE INDEX ig_conversations_last_read_id_idx   ON ig_conversations (last_read_id);
+CREATE INDEX ig_chats_message_trgm_idx           ON ig_chats USING gin (message gin_trgm_ops);
+CREATE INDEX ig_chats_conv_id_created_at_idx     ON ig_chats (conv_id, created_at DESC);
+CREATE INDEX ig_chats_reply_to_id_idx            ON ig_chats (reply_to_id);
+CREATE INDEX ig_chats_attachment_sha256_idx      ON ig_chats ((attachment ->> 'sha256'))
+  WHERE (attachment ->> 'storage_url') IS NOT NULL;
+CREATE INDEX ig_chats_agent_id_idx ON ig_chats (agent_id) WHERE agent_id IS NOT NULL;
+
+-- Instagram leads
+
+CREATE INDEX ig_leads_stage_id_idx         ON ig_leads (stage_id);
+CREATE INDEX ig_leads_handler_id_idx       ON ig_leads (handler_id);
+CREATE INDEX ig_leads_evaluated_last_chat_id_idx ON ig_leads (evaluated_last_chat_id);
+CREATE INDEX ig_leads_brand_name_trgm_idx  ON ig_leads USING gin (brand_name gin_trgm_ops);
+
+-- Webhook Instagram
+
+CREATE INDEX ig_webhook_events_status_idx      ON ig_webhook_events (status, received_at);
+CREATE INDEX ig_webhook_events_received_at_idx ON ig_webhook_events (received_at DESC);
+
+-- Agent balasan Instagram
+
+CREATE INDEX ig_agent_reply_jobs_due_idx ON ig_agent_reply_jobs (due_at) WHERE status = 'pending';
+CREATE INDEX ig_agent_reply_jobs_claimed_idx ON ig_agent_reply_jobs (claimed_at) WHERE status = 'processing';
+CREATE INDEX ig_agent_reply_jobs_latest_inbound_chat_id_idx ON ig_agent_reply_jobs (latest_inbound_chat_id);
+
 -- Agent balasan WhatsApp
 
 CREATE INDEX agents_tenant_id_idx ON agents (tenant_id);
@@ -499,9 +716,19 @@ ALTER TABLE agent_reply_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE memory_sync_chats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mr_patient_category ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mr_patients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ig_connections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ig_conversations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ig_chats ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ig_webhook_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ig_leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ig_agent_reply_jobs ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON llm_provider, llm_models, agents, agent_knowledge_sources, agent_reply_jobs,
   memory_sync_chats
+  FROM anon, authenticated;
+
+REVOKE ALL ON ig_connections, ig_conversations, ig_chats, ig_webhook_events, ig_leads,
+  ig_agent_reply_jobs
   FROM anon, authenticated;
 
 REVOKE ALL ON SEQUENCE llm_provider_id_seq, llm_models_id_seq FROM anon, authenticated;
@@ -643,6 +870,79 @@ CREATE TRIGGER update_wa_lead_stages_updated_at_trigger
 
 CREATE TRIGGER update_wa_leads_updated_at_trigger
   BEFORE UPDATE ON wa_leads
+  FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at();
+
+-- Meta Instagram connections
+
+CREATE TRIGGER update_ig_connections_updated_at_trigger
+  BEFORE UPDATE ON ig_connections
+  FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at();
+
+-- Instagram chat
+
+CREATE TRIGGER update_ig_conversations_updated_at_trigger
+  BEFORE UPDATE ON ig_conversations
+  FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at();
+
+CREATE TRIGGER update_ig_chats_updated_at_trigger
+  BEFORE UPDATE ON ig_chats
+  FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at();
+
+-- Siarkan perubahan chat Instagram ke kanal privat tenant setelah transaksi berhasil.
+CREATE FUNCTION incredium_private.broadcast_ig_chat_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  chat_tenant_id text;
+BEGIN
+  SELECT tenant_id INTO chat_tenant_id
+  FROM public.ig_conversations
+  WHERE id = NEW.conv_id;
+
+  IF chat_tenant_id IS NOT NULL THEN
+    PERFORM realtime.send(
+      jsonb_build_object(
+        'chat_id', NEW.id,
+        'conv_id', NEW.conv_id,
+        'operation', TG_OP,
+        'status', NEW.status,
+        'updated_at', NEW.updated_at
+      ),
+      'chat_changed',
+      'ig:tenant:' || chat_tenant_id || ':chats',
+      true
+    );
+  END IF;
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'Gagal menyiarkan perubahan ig_chats: %', SQLERRM;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION incredium_private.broadcast_ig_chat_change() FROM PUBLIC;
+
+CREATE TRIGGER broadcast_ig_chat_change_trigger
+  AFTER INSERT OR UPDATE ON ig_chats
+  FOR EACH ROW
+    EXECUTE FUNCTION incredium_private.broadcast_ig_chat_change();
+
+-- Instagram leads
+
+CREATE TRIGGER update_ig_leads_updated_at_trigger
+  BEFORE UPDATE ON ig_leads
+  FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at();
+
+CREATE TRIGGER update_ig_agent_reply_jobs_updated_at_trigger
+  BEFORE UPDATE ON ig_agent_reply_jobs
   FOR EACH ROW
     EXECUTE FUNCTION update_updated_at();
 

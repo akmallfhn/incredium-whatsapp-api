@@ -26,6 +26,7 @@ Python 3.12+, FastAPI, SQLAlchemy 2 async (`asyncpg`), Pydantic v2 + pydantic-se
 |---|---|
 | `auth` | Email/password login issuing a 1-year HS256 JWT, session check, logout that deletes the session row in `tokens`, user roles and per-tenant access — see `docs/api/auth.md` |
 | `whatsapp` | Meta webhook at `/callback/{app_id}`: signature check against that App's secret, durable event intake in `wa_webhook_events`, then inbound messages, outbound echoes, delivery statuses, media upload to Supabase Storage. Also the JWT-guarded inbox: conversation and chat lists, mark-as-read, and sending text replies through the Graph API |
+| `instagram` | Meta webhook at `/webhook/instagram/callback/{app_id}`: signature check, durable intake in `ig_webhook_events`, then inbound messages, echoes, seen, reactions, and media upload. Inbox Instagram belum ada — see `docs/api/instagram.md` |
 | `stat` | Read-only aggregate endpoints for the dashboard — volume, response time, heatmap, lead funnel, unanswered, brand deals |
 | `tenant` | Tenant creation and updates with per-user access, lookup by id, live connection health, and an authorized endpoint to subscribe a connection's app to its WABA — see `docs/api/tenant.md` |
 | `meta` | Meta App credentials (`meta_apps`) and per-tenant WABA connections (`meta_connections`); resolves a webhook's `phone_number_id` to its tenant and access token; `graph_client.py` reads phone number status and manages WABA webhook subscriptions |
@@ -63,6 +64,8 @@ Python 3.12+, FastAPI, SQLAlchemy 2 async (`asyncpg`), Pydantic v2 + pydantic-se
 2. `docs/db/incredium-ddl.sql` — the only SQL file in `docs/db/`, a hand-maintained reference DDL in the same format as `ordina-ddl.sql`. It is documentation, not a migration runner; apply changes to the live project through the migration tool without keeping separate SQL migration files in this repo.
 
 The SQLAlchemy entities are a read-write mirror of that DDL, which is why their enums use `create_type=False`. Note that `id` defaults depend on a `nanoid()` function existing in the database.
+
+Instagram DM memakai tabel terpisah dari WhatsApp: `ig_connections`, `ig_conversations`, `ig_chats`, `ig_webhook_events`, `ig_leads`, dan `ig_agent_reply_jobs`. Routing koneksi memakai `ig_connections.ig_user_id`; percakapan unik per `(ig_connection_id, igsid)`; pesan unik per `ig_chats.mid`. Stage pipeline tetap `wa_lead_stages`. Perubahan `ig_chats` disiarkan ke kanal privat `ig:tenant:<tenant_id>:chats`. Webhook-nya `GET`/`POST /api/v1/webhook/instagram/callback/{app_id}`; inbox dan connect Instagram belum ada.
 
 Two Postgres details that have already cost time: enums cannot drop labels, so changing one means renaming the old type, creating the new one, migrating the column with a `USING` clause, and dropping the old type. And in SQLAlchemy `text()`, cast with `CAST(:param AS enum_type)`, never `:param::enum_type` — the `::` form is parsed as a bind parameter and fails at runtime.
 

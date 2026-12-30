@@ -82,6 +82,8 @@ Menambah module baru: bikin folder di `app/modules/`, lalu daftarkan di `create_
 | `POST` | `/api/v1/auth/logout` | dashboard TRC | `Bearer <JWT>` |
 | `GET` | `/api/v1/webhook/whatsapp/callback/{app_id}` | Meta (verifikasi webhook) | `hub.verify_token` |
 | `POST` | `/api/v1/webhook/whatsapp/callback/{app_id}` | Meta (event pesan/status) | `X-Hub-Signature-256` |
+| `GET` | `/api/v1/webhook/instagram/callback/{app_id}` | Meta (verifikasi webhook Instagram) | `hub.verify_token` |
+| `POST` | `/api/v1/webhook/instagram/callback/{app_id}` | Meta (event DM Instagram) | `X-Hub-Signature-256` |
 | `POST` | `/api/v1/whatsapp/conversations` | dashboard TRC | `Bearer <JWT>` |
 | `POST` | `/api/v1/whatsapp/chats` | dashboard TRC | `Bearer <JWT>` |
 | `POST` | `/api/v1/whatsapp/update/conversation-as-read` | dashboard TRC | `Bearer <JWT>` |
@@ -142,6 +144,15 @@ koneksi yang bersangkutan. Koneksi atau tenant dengan `status = 'inactive'` diab
 `META_APP_SECRET` dan `META_WEBHOOK_VERIFY_TOKEN` sudah tidak dipakai — kredensialnya
 seluruhnya dari `meta_apps` dan dua env var itu bisa dihapus. Kalau `meta_apps.app_secret`
 kosong, verifikasi signature **dilewati** (hanya untuk dev lokal).
+
+Webhook Instagram memakai App yang sama, dengan callback terpisah:
+
+- **Callback URL**: `https://<host>/api/v1/webhook/instagram/callback/<app_id>`
+- **Verify token**: `meta_apps.webhook_verify_token` milik App tersebut
+- **Webhook fields**: `messages`, `messaging_seen`, `messaging_postbacks`, `message_reactions`, `messaging_referral`
+
+Tenant di-routing lewat `ig_connections.ig_user_id`. Tanpa baris koneksi aktif, event tetap
+tercatat di `ig_webhook_events` lalu ditandai `ignored`.
 
 ## Auth
 
